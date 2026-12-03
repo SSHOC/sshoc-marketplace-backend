@@ -22,6 +22,7 @@ import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrRequest;
 import org.apache.solr.client.solrj.response.QueryResponse;
+import org.assertj.core.util.Arrays;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
@@ -398,6 +400,56 @@ class CollectionControllerITCase extends CollectionControllerTest {
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldGetAndDeleteCollectionWithThumbnailAndContributor() throws Exception {
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        // upload a media file to get a valid mediaId
+        UUID seriouscatId = MediaTestUploadUtils.uploadMedia(mvc, mapper, "seriouscat.jpg", CONTRIBUTOR_JWT);
+
+        // Create a thumbnail using the valid mediaId
+        ItemMediaCore thumbnail = new ItemMediaCore();
+        thumbnail.setInfo(new MediaDetailsId(seriouscatId));
+
+        // use the same concept as in the VocabularyControllerITCase test, so that we know the concept exists in the database
+        thumbnail.setConcept(new ConceptId("Qhull", new VocabularyId("software-license"), null));
+        collection.setThumbnail(thumbnail);
+
+        CollectionCreationContributorDto initialC1 = new CollectionCreationContributorDto();
+        initialC1.setActor(new ActorId(2L));
+        initialC1.setRole(new ActorRoleId("author"));
+        collection.getContributors().add(initialC1);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+
+         // Flush and clear the persistence context so that the GET below loads the
+        // collection fresh from the database. Without this, findById hits the
+        // first-level cache and returns the same in-memory entity the POST response
+        // was built from, so the bug is never exercised.
+        entityManager.flush();
+        entityManager.clear();
+        
+        //when / then - loading the collection from the database must not blow up.
+        // Before the fix this returns 500 Handler dispatch failed: StackOverflowError
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("title", is("Simple collection")))
+                .andExpect(jsonPath("thumbnail.mediaId", is(seriouscatId.toString())));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        // and - deletion must work too; this also cleans the collection up
+        mvc.perform(delete("/api/collections/{id}", createdCollection.getId())
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk());
     }
 
     @Test
