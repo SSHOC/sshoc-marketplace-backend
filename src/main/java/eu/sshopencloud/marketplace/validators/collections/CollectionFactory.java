@@ -146,30 +146,37 @@ public class CollectionFactory {
             // returned to the client, which is the same as before.
             VersionedItem versionedItem = versionedItemMap.get(id);
             if (versionedItem == null) {
-                throw new CollectionException("Item not found");
-            }
-
-            if (existingItemsMap.containsKey(id)) {
-                // if this item was already in the collection, reuse the existing record
-                // which should avoid us losing any associated metadata like comments or
-                // suggested status
-
-                // note that we still need to update the item reference in case the item
-                // has been updated since it was added to the collection, otherwise it
-                // will be pinned to an old version which will also cause problems with
-                // the solr indexer which expects the current version to be present in
-                // the collection
-                CollectionItem existingItem = existingItemsMap.get(id);
-                existingItem.setItem(versionedItem.getCurrentVersion());
-
-                orderedCollectionItems.add(existingItem);
+                errors.rejectValue(
+                    // get the index of the item in the original list so that we can report the error
+                    // against the correct field
+                    String.format("containedItems[%d]", collectionCreationDto.getContainedItems().indexOf(id)),
+                    "field.invalid",
+                    String.format("Item with ID %s does not exist", id)
+                );
             } else {
-                // If it's a new item get the full item from the database and create
-                // a new CollectionItem record for it
-                CollectionItem collectionItem = new CollectionItem();
-                collectionItem.setCollection(collection);
-                collectionItem.setItem(versionedItem.getCurrentVersion());
-                orderedCollectionItems.add(collectionItem);
+
+                if (existingItemsMap.containsKey(id)) {
+                    // if this item was already in the collection, reuse the existing record
+                    // which should avoid us losing any associated metadata like comments or
+                    // suggested status
+
+                    // note that we still need to update the item reference in case the item
+                    // has been updated since it was added to the collection, otherwise it
+                    // will be pinned to an old version which will also cause problems with
+                    // the solr indexer which expects the current version to be present in
+                    // the collection
+                    CollectionItem existingItem = existingItemsMap.get(id);
+                    existingItem.setItem(versionedItem.getCurrentVersion());
+
+                    orderedCollectionItems.add(existingItem);
+                } else {
+                    // If it's a new item get the full item from the database and create
+                    // a new CollectionItem record for it
+                    CollectionItem collectionItem = new CollectionItem();
+                    collectionItem.setCollection(collection);
+                    collectionItem.setItem(versionedItem.getCurrentVersion());
+                    orderedCollectionItems.add(collectionItem);
+                }
             }
         }
 

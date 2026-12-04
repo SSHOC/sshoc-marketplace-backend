@@ -46,6 +46,7 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -1642,6 +1643,36 @@ class CollectionControllerITCase extends CollectionControllerTest {
         assertEquals(1, after.getCollectionItems().size());
         assertEquals(collectionItemIdBefore, after.getCollectionItems().get(0).getId(),
                 "existing CollectionItem should be re-used on update so comments/suggestion flags are not lost");
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnJsonErrorWhenSuggestedItemDoesNotExist() throws Exception {
+
+        //given - a collection to suggest an item for
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionSuggestionCreationDto suggestion = new CollectionSuggestionCreationDto();
+        suggestion.setItemPersistentId("doesNotExist");
+
+        String payload = TestJsonMapper.serializingObjectMapper().writeValueAsString(suggestion);
+
+        //when / then - same contract as above: JSON error body, not plain text
+        mvc.perform(post("/api/collections/{id}/suggestions", createdCollection.getId())
+                        .content(payload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("errors[0].field", is("itemPersistentId")))
+                .andExpect(jsonPath("errors[0].code", is("field.invalid")));
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);

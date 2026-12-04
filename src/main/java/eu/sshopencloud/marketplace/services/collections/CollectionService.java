@@ -215,8 +215,23 @@ public class CollectionService {
                 collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
 
         if (isCollectionSuggestionAddingPossible(collection)) {
+            BeanPropertyBindingResult errors = new BeanPropertyBindingResult(suggestionCreationDto, "CollectionSuggestion");
+
+            if (suggestionCreationDto.getItemPersistentId() == null) {
+                errors.rejectValue("itemPersistentId", "field.required", "the item persistentId must be provided");
+            } else if (!versionedItemRepository.existsById(suggestionCreationDto.getItemPersistentId())) {
+                errors.rejectValue("itemPersistentId", "field.invalid",
+                        String.format("item with persistentId %s does not exist", suggestionCreationDto.getItemPersistentId()));
+            }
+
+            if (errors.hasErrors()) {
+                throw new ValidationException(errors);
+            }
+
+            // this should never throw an exception because we have already checked that the
+            // item exists, but we will throw an exception if it does not exist for some reason
             VersionedItem versionedItem =
-                    versionedItemRepository.findById(suggestionCreationDto.getItemPersistentId()).orElseThrow(() -> new CollectionException("Provided persistenId does not exist"));
+                    versionedItemRepository.findById(suggestionCreationDto.getItemPersistentId()).orElseThrow(() -> new CollectionException("Provided persistentId does not exist"));
 
             CollectionItem collectionItem = new CollectionItem();
             collectionItem.setSuggested(true);
