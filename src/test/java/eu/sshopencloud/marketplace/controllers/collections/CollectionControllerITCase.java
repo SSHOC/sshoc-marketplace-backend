@@ -299,7 +299,9 @@ class CollectionControllerITCase extends CollectionControllerTest {
                 .andExpect(jsonPath("visible", is(Boolean.valueOf("true"))))
                 .andExpect(jsonPath("collectionItems.items", Matchers.hasSize(2)))
                 .andExpect(jsonPath("collectionItems.items[0].persistentId", is("vHQEhe")))
+                .andExpect(jsonPath("collectionItems.items[0].category", is("workflow")))
                 .andExpect(jsonPath("collectionItems.items[1].persistentId", is("WfcKvG")))
+                .andExpect(jsonPath("collectionItems.items[1].category", is("training-material")))
                 .andReturn().getResponse().getContentAsString();
 
         //cleanup

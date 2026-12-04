@@ -61,6 +61,7 @@ public class CollectionMapper {
             collectionItemDto.setTitle(collectionItem.getItem().getLabel());
             collectionItemDto.setDescription(collectionItem.getItem().getDescription());
             collectionItemDto.setType(collectionItem.getItem().getCategory().getLabel());
+            collectionItemDto.setCategory(collectionItem.getItem().getCategory().getValue());
             collectionItemDtos.add(collectionItemDto);
         });
 
