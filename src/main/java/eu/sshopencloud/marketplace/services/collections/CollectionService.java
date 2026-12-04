@@ -8,8 +8,10 @@ import eu.sshopencloud.marketplace.dto.inbox.MessageDto;
 import eu.sshopencloud.marketplace.mappers.collections.CollectionListMapper;
 import eu.sshopencloud.marketplace.mappers.collections.CollectionMapper;
 import eu.sshopencloud.marketplace.model.collections.Collection;
+import eu.sshopencloud.marketplace.model.collections.CollectionContributor;
 import eu.sshopencloud.marketplace.model.collections.CollectionItem;
 import eu.sshopencloud.marketplace.model.items.VersionedItem;
+import eu.sshopencloud.marketplace.repositories.collections.CollectionContributorCriteriaRepository;
 import eu.sshopencloud.marketplace.repositories.collections.CollectionRepository;
 import eu.sshopencloud.marketplace.repositories.items.VersionedItemRepository;
 import eu.sshopencloud.marketplace.services.auth.LoggedInUserHolder;
@@ -19,6 +21,7 @@ import eu.sshopencloud.marketplace.services.search.IndexItemService;
 import eu.sshopencloud.marketplace.validators.ValidationException;
 import eu.sshopencloud.marketplace.validators.collections.CollectionFactory;
 import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.data.domain.Page;
@@ -38,6 +41,7 @@ import java.util.UUID;
 @Service
 @Transactional
 @Slf4j
+@RequiredArgsConstructor
 public class CollectionService {
 
     private final CollectionRepository collectionRepository;
@@ -47,18 +51,7 @@ public class CollectionService {
     private final MessagesService messagesService;
     private final CollectionFactory collectionFactory;
     private final MediaStorageService mediaStorageService;
-
-    public CollectionService(CollectionRepository collectionRepository,
-                             VersionedItemRepository versionedItemRepository, IndexCollectionService indexCollectionService, IndexItemService indexItemService, MessagesService messagesService,
-                             CollectionFactory collectionFactory, MediaStorageService mediaStorageService) {
-        this.collectionRepository = collectionRepository;
-        this.versionedItemRepository = versionedItemRepository;
-        this.indexCollectionService = indexCollectionService;
-        this.indexItemService = indexItemService;
-        this.messagesService = messagesService;
-        this.collectionFactory = collectionFactory;
-        this.mediaStorageService = mediaStorageService;
-    }
+    private final CollectionContributorCriteriaRepository collectionContributorCriteriaRepository;
 
     public CollectionDto createCollection(CollectionCreationDto collectionCore) {
 
@@ -310,6 +303,21 @@ public class CollectionService {
             log.debug("It is not possible to change suggestion status for collection: {}", collection);
             return false;
         }
+    }
+
+    public boolean isContributorOfCollection(Long actorId) {
+        return collectionContributorCriteriaRepository.existsByActorId(actorId);
+    }
+
+    public void removeActorFromAllCollections(Long actorId) {
+        List<CollectionContributor> contributors = collectionContributorCriteriaRepository.findByActorId(actorId);
+        if (contributors.isEmpty()) {
+            return;
+        }
+        collectionContributorCriteriaRepository.deleteByActorId(actorId);
+        
+        // as far as I can see the contributors are not part of the solr document
+        // for a collection so we won't need to reindex the collections here.
     }
 
     public enum CollectionsReadMode {

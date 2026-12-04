@@ -22,7 +22,6 @@ import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrRequest;
 import org.apache.solr.client.solrj.response.QueryResponse;
-import org.assertj.core.util.Arrays;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -449,6 +448,66 @@ class CollectionControllerITCase extends CollectionControllerTest {
         // and - deletion must work too; this also cleans the collection up
         mvc.perform(delete("/api/collections/{id}", createdCollection.getId())
                         .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldNotDeleteActorThatIsReferencedAsCollectionContributor() throws Exception {
+
+        //given - a dedicated actor, so shared test data is left alone
+        String actorPayload = """
+                {
+                    "name": "Collection contributor deletion test",
+                    "externalIds": [],
+                    "affiliations": []
+                }
+                """;
+
+        String actorResponse = mvc.perform(post("/api/actors")
+                        .content(actorPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        long actorId = mapper.readTree(actorResponse).get("id").asLong();
+
+        // and - a collection on which the actor is a contributor
+        // (no thumbnail needed - contributor-only collections load and delete fine)
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Collection referencing deletable actor");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionCreationContributorDto contributor = new CollectionCreationContributorDto();
+        contributor.setActor(new ActorId(actorId));
+        contributor.setRole(new ActorRoleId("author"));
+        collection.getContributors().add(contributor);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        // sanity check - the contributor must actually be on the collection,
+        // otherwise everything after this proves nothing
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("contributors[0].actor.name",
+                        is("Collection contributor deletion test")));
+
+        //when / then - deleting a referenced actor must fail with a meaningful
+        // conflict, not a 500 FK violation. NOT_SUPPORTED suspends the test
+        // transaction so each request commits, like a real deployment - otherwise
+        // the delete SQL is deferred and the request misleadingly returns 200.
+        mvc.perform(delete("/api/actors/{id}", actorId)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isBadRequest());
+
+        // and - once the collection is gone, the actor is deletable again
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+
+        mvc.perform(delete("/api/actors/{id}", actorId)
+                        .header("Authorization", MODERATOR_JWT))
                 .andExpect(status().isOk());
     }
 

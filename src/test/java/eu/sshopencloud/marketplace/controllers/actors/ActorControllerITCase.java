@@ -4,10 +4,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.sshopencloud.marketplace.conf.TestJsonMapper;
 import eu.sshopencloud.marketplace.conf.auth.LogInTestClient;
 import eu.sshopencloud.marketplace.dto.actors.*;
+import eu.sshopencloud.marketplace.dto.collections.CollectionCreationContributorDto;
+import eu.sshopencloud.marketplace.dto.collections.CollectionCreationDto;
+import eu.sshopencloud.marketplace.dto.collections.CollectionDto;
 import eu.sshopencloud.marketplace.dto.items.ItemContributorDto;
 import eu.sshopencloud.marketplace.dto.tools.ToolDto;
 import eu.sshopencloud.marketplace.model.actors.Actor;
+import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
+
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Test;
@@ -46,6 +52,9 @@ class ActorControllerITCase {
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private String CONTRIBUTOR_JWT;
     private String MODERATOR_JWT;
@@ -614,12 +623,48 @@ class ActorControllerITCase {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        String gephi = mvc.perform(get("/api/tools-services/{id}", "Xgufde")
+        ActorDto actorDto = TestJsonMapper.serializingObjectMapper().readValue(jsonResponse, ActorDto.class);
+
+        // give the actor a collection contribution. Unlike active items, a collection
+        // contribution does not block force deletion - it should be scrubbed instead,
+        // so the collection must survive without the contributor afterwards
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Collection referencing force-deleted actor");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionCreationContributorDto collectionContributor = new CollectionCreationContributorDto();
+        collectionContributor.setActor(new ActorId(actorDto.getId()));
+        collectionContributor.setRole(new ActorRoleId("author"));
+        collection.getContributors().add(collectionContributor);
+
+        String collectionPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
+
+        String collectionResponse = mvc.perform(post("/api/collections")
+                        .content(collectionPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .header("Authorization", ADMINISTRATOR_JWT))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        ActorDto actorDto = TestJsonMapper.serializingObjectMapper().readValue(jsonResponse, ActorDto.class);
+        CollectionDto collectionDto = TestJsonMapper.serializingObjectMapper().readValue(collectionResponse, CollectionDto.class);
+
+        // make sure the collection and its contributor are actually in the database
+        // before the force delete, and take a "before" snapshot
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(get("/api/collections/{id}", collectionDto.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("contributors[0].actor.name", is("Actor to delete")));
+
+        // add the actor as an item contributor and remove it again - an active item
+        // contribution would make the force delete refuse, unlike collection contributions
+        String gephi = mvc.perform(get("/api/tools-services/{id}", "Xgufde")
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
 
         ToolDto gephiTool = TestJsonMapper.serializingObjectMapper().readValue(gephi, ToolDto.class);
         List<ItemContributorDto> originalContributors = new ArrayList<>(gephiTool.getContributors());
@@ -653,8 +698,37 @@ class ActorControllerITCase {
 
         Long actorId = actorDto.getId();
 
+        // double check that a normal delete without force fails, and that a force delete succeeds
+        mvc.perform(delete("/api/actors/{id}", actorId)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isBadRequest());
+
         mvc.perform(delete("/api/actors/{id}?force=true", actorId)
                         .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isOk());
+
+        // the contributor scrub is a bulk delete and runs immediately, but the actor
+        // delete itself is deferred until flush - flush and clear so the assertions
+        // below see the real database state rather than stale managed entities
+        entityManager.flush();
+        entityManager.clear();
+
+        // the actor is gone
+        mvc.perform(get("/api/actors/{id}", actorId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isNotFound());
+
+        // the collection survives, without the contributor
+        mvc.perform(get("/api/collections/{id}", collectionDto.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("title", is("Collection referencing force-deleted actor")))
+                .andExpect(jsonPath("contributors", Matchers.empty()));
+
+        //cleanup
+        mvc.perform(delete("/api/collections/{id}", collectionDto.getId())
                         .header("Authorization", ADMINISTRATOR_JWT))
                 .andExpect(status().isOk());
     }
