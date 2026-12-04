@@ -3,6 +3,7 @@ package eu.sshopencloud.marketplace.mappers.skg;
 import eu.sshopencloud.marketplace.conf.SkgConfiguration;
 import eu.sshopencloud.marketplace.dto.PaginatedResult;
 import eu.sshopencloud.marketplace.model.skg.EntityType;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -42,6 +43,25 @@ public class LocalIdentifierBuilder {
         return skgConfiguration.getApiBaseUri() + "/actors/" + id;
     }
 
+    public String buildForPrevPage(Page<?> paginatedResult, EntityType entityType){
+        return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber()) + "&page_size=" + paginatedResult.getSize();
+    }
+
+    public String buildForCurrentPage(Page<?> paginatedResult, EntityType entityType){
+        return skgConfiguration.getApiBaseUri() + "/skg/"+objectType(entityType)+"?page=" + (paginatedResult.getNumber() + 1) + "&page_size=" + paginatedResult.getSize();
+    }
+
+    public String buildForFirstPage(Page<?> paginatedResult, EntityType entityType){
+        return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + "1" + "&page_size=" + paginatedResult.getSize();
+    }
+
+    public String buildForLastPage(Page<?> paginatedResult, EntityType entityType){
+        return skgConfiguration.getApiBaseUri() + "/skg/"+objectType(entityType)+"?page=" + paginatedResult.getTotalPages() + "&page_size=" + paginatedResult.getSize();
+    }
+
+    public String buildForNextPage(Page<?> paginatedResult, EntityType entityType){
+        return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber() + 2) + "&page_size=" + paginatedResult.getSize();
+    }
 
     private String objectType(EntityType entityType){
         if(entityType == EntityType.PERSON) return "persons";

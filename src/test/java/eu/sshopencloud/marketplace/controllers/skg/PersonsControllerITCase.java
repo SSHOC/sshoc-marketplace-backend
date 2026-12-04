@@ -67,7 +67,7 @@ class PersonsControllerITCase {
 
                 .andExpect(jsonPath("$['@graph']", hasSize(5)))
 
-                .andExpect(jsonPath("$['@graph'][0]['local_identifier']", is("1")))
+                .andExpect(jsonPath("$['@graph'][0]['local_identifier']", is("https://marketplace-api.sshopencloud.eu/api/actors/1")))
                 .andExpect(jsonPath("$['@graph'][0]['entity_type']", is("person")))
                 .andExpect(jsonPath("$['@graph'][0]['name']", is("Austrian Academy of Sciences")))
                 .andExpect(jsonPath("$['@graph'][0]['website']", is("https://www.oeaw.ac.at/")))
