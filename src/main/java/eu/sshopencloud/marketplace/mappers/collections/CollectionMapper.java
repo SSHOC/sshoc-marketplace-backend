@@ -37,7 +37,17 @@ public class CollectionMapper {
         collectionDto.setThumbnail(mapCollectionThumbnail(collection));
         List<CollectionItemDto> collectionItemDtos = mapCollectionItems(collection, pageCoords);
 
-        collectionDto.setCollectionItems(PaginatedCollectionItems.builder().items(collectionItemDtos).count(collectionItemDtos.size()).hits(collection.getCollectionItems().size()).page(pageCoords.getPage()).perpage(pageCoords.getPerpage()).pages(0).build());
+        int hits = collection.getCollectionItems().size();
+        int perpage = pageCoords.getPerpage();
+
+        collectionDto.setCollectionItems(PaginatedCollectionItems.builder()
+                .items(collectionItemDtos)
+                .count(collectionItemDtos.size())
+                .hits(hits)
+                .page(pageCoords.getPage())
+                .perpage(perpage)
+                .pages((hits + perpage - 1) / perpage)
+                .build());
 
         collectionDto.setCreatedAt(collection.getCreatedAt());
         collectionDto.setUpdatedAt(collection.getUpdatedAt());

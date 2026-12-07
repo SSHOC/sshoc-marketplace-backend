@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
 
-
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -1675,6 +1675,90 @@ class CollectionControllerITCase extends CollectionControllerTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("errors[0].field", is("itemPersistentId")))
                 .andExpect(jsonPath("errors[0].code", is("field.invalid")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldEchoRequestedPageInCollectionsList() throws Exception {
+
+        //given - at least one public collection so the list is non-empty
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when / then - requests are 1-based, so the response must echo the
+        // requested page (currently returns 0)
+        mvc.perform(get("/api/collections")
+                        .param("page", "1")
+                        .param("perpage", "1")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("page", is(1)))
+                .andExpect(jsonPath("perpage", is(1)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnCorrectPagesCountForCollectionItems() throws Exception {
+
+        //given - a collection with two items
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+        collection.setContainedItems(Arrays.asList("WfcKvG", "Xgufde"));
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        //when / then - two hits with perpage 1 means two pages, so page 2 of the
+        // collection items must report pages: 2 (currently reports 0)
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .param("page", "2")
+                        .param("perpage", "1")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collectionItems.hits", is(2)))
+                .andExpect(jsonPath("collectionItems.perpage", is(1)))
+                .andExpect(jsonPath("collectionItems.pages", is(2)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldEchoRequestedPageInCollectionsListForOwnedByCallerMode() throws Exception {
+
+        //given - a private collection owned by the caller, so only this read
+        // mode can return it
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when / then - requests are 1-based, so the response must echo the
+        // requested page (this mode previously returned 0 like the public list)
+        mvc.perform(get("/api/collections")
+                        .param("readMode", "OWNED_BY_CALLER")
+                        .param("page", "1")
+                        .param("perpage", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("hits", Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("page", is(1)))
+                .andExpect(jsonPath("perpage", is(1)));
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);

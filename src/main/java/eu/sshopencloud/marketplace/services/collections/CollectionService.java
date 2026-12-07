@@ -86,30 +86,52 @@ public class CollectionService {
         }
     }
 
+       private PaginatedCollections toPaginatedCollections(Page<Collection> collections, PageCoords pageCoords) {
+        return PaginatedCollections.builder()
+                .collections(CollectionListMapper.INSTANCE.toDto(collections.getContent()))
+                .count(collections.getContent().size())
+                .hits(collections.getTotalElements())
+                .page(pageCoords.getPage())
+                .perpage(pageCoords.getPerpage())
+                .pages(collections.getTotalPages())
+                .build();
+    }
+
     private PaginatedCollections getPublicCollections(PageCoords pageCoords) {
-        PageRequest pageRequest = PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage());
-        Page<Collection> collections = collectionRepository.findAllByVisibleTrue(pageRequest);
-        return PaginatedCollections.builder().collections(CollectionListMapper.INSTANCE.toDto(collections.getContent())).count(collections.getContent().size()).hits(collections.getTotalElements()).page(pageRequest.getPageNumber()).perpage(pageRequest.getPageSize()).pages(collections.getTotalPages()).build();
+        Page<Collection> collections = collectionRepository.findAllByVisibleTrue(
+                PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage()));
+        return toPaginatedCollections(collections, pageCoords);
     }
 
     private PaginatedCollections getUserPrivateCollections(PageCoords pageCoords) {
         if (LoggedInUserHolder.getLoggedInUser() == null) {
-            return PaginatedCollections.builder().collections(Collections.emptyList()).count(0).hits(0).page(0).perpage(0).pages(0).build();
+            return emptyPaginatedCollections(pageCoords);
         }
-        PageRequest pageRequest = PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage());
-        Page<Collection> collections =
-                collectionRepository.findAllByOwnerAndVisible(LoggedInUserHolder.getLoggedInUser(), false, pageRequest);
-        return PaginatedCollections.builder().collections(CollectionListMapper.INSTANCE.toDto(collections.getContent())).count(collections.getContent().size()).hits(collections.getTotalElements()).page(pageRequest.getPageNumber()).perpage(pageRequest.getPageSize()).pages(collections.getTotalPages()).build();
+        Page<Collection> collections = collectionRepository.findAllByOwnerAndVisible(
+                LoggedInUserHolder.getLoggedInUser(), false,
+                PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage()));
+        return toPaginatedCollections(collections, pageCoords);
     }
 
     private PaginatedCollections getCollectionsOwnedByCaller(PageCoords pageCoords) {
         if (LoggedInUserHolder.getLoggedInUser() == null) {
-            return PaginatedCollections.builder().collections(Collections.emptyList()).count(0).hits(0).page(0).perpage(0).pages(0).build();
+            return emptyPaginatedCollections(pageCoords);
         }
-        PageRequest pageRequest = PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage());
-        Page<Collection> collections =
-                collectionRepository.findAllByOwner(LoggedInUserHolder.getLoggedInUser(), pageRequest);
-        return PaginatedCollections.builder().collections(CollectionListMapper.INSTANCE.toDto(collections.getContent())).count(collections.getContent().size()).hits(collections.getTotalElements()).page(pageRequest.getPageNumber()).perpage(pageRequest.getPageSize()).pages(collections.getTotalPages()).build();
+        Page<Collection> collections = collectionRepository.findAllByOwner(
+                LoggedInUserHolder.getLoggedInUser(),
+                PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage()));
+        return toPaginatedCollections(collections, pageCoords);
+    }
+
+    private PaginatedCollections emptyPaginatedCollections(PageCoords pageCoords) {
+        return PaginatedCollections.builder()
+                .collections(Collections.emptyList())
+                .count(0)
+                .hits(0)
+                .page(pageCoords.getPage())
+                .perpage(pageCoords.getPerpage())
+                .pages(0)
+                .build();
     }
 
     public CollectionDto getCollection(long id, PageCoords pageCoords) {
