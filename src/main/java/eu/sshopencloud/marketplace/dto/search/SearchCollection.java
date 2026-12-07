@@ -7,6 +7,10 @@ import lombok.NoArgsConstructor;
 
 import java.util.Date;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
+import eu.sshopencloud.marketplace.conf.datetime.ApiDateTimeFormatter;
+
 @Data
 @Builder
 @AllArgsConstructor
@@ -18,6 +22,10 @@ public class SearchCollection {
     private String description;
     private String visible;
     private int itemsCount;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = ApiDateTimeFormatter.outputDateTimePattern)
     private Date createdAt;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = ApiDateTimeFormatter.outputDateTimePattern)
     private Date updatedAt;
 }

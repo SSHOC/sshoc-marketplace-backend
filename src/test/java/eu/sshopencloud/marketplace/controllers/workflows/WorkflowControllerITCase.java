@@ -2946,7 +2946,7 @@ class WorkflowControllerITCase {
                 .andExpect(jsonPath("persistentId", is(trainingMaterialPersistentId)))
                 .andExpect(jsonPath("category", is("training-material")))
                 .andExpect(jsonPath("status", is("approved")))
-                .andExpect(jsonPath("dateLastUpdated", is("2020-04-15T12:00:00+0000")));
+                .andExpect(jsonPath("dateLastUpdated", is("2020-04-15T12:00:00Z")));
 
 
         mvc.perform(get("/api/workflows/{persistentId}/steps/{stepPersistentId}/diff", workflowPersistentId, stepPersistentId)
@@ -2967,7 +2967,7 @@ class WorkflowControllerITCase {
                 .andExpect(jsonPath("other.status", is("approved")))
                 .andExpect(jsonPath("other.description", is("Lorem Ipsum is simply dummy text of the printing and typesetting industry. Lorem Ipsum has been the industry's standard dummy text ever since the 1500s, when an unknown printer took a galley of type and scrambled it to make a type specimen book. It has survived not only five centuries, but also the leap into electronic typesetting, remaining essentially unchanged. It was popularised in the 1960s with the release of Letraset sheets containing Lorem Ipsum passages, and more recently with desktop publishing software like Aldus PageMaker including versions of Lorem Ipsum.")))
                 .andExpect(jsonPath("other.accessibleAt[0]", is("https://www.youtube.com/watch?v=2FqM4gKeNO4")))
-                .andExpect(jsonPath("other.dateLastUpdated", is("2020-04-15T12:00:00+0000")));
+                .andExpect(jsonPath("other.dateLastUpdated", is("2020-04-15T12:00:00Z")));
 
     }
 
