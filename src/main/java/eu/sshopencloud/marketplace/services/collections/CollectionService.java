@@ -18,12 +18,15 @@ import eu.sshopencloud.marketplace.services.auth.LoggedInUserHolder;
 import eu.sshopencloud.marketplace.services.inbox.MessagesService;
 import eu.sshopencloud.marketplace.services.search.IndexCollectionService;
 import eu.sshopencloud.marketplace.services.search.IndexItemService;
+import eu.sshopencloud.marketplace.services.text.LineBreakConverter;
+import eu.sshopencloud.marketplace.services.text.MarkdownConverter;
 import eu.sshopencloud.marketplace.validators.ValidationException;
 import eu.sshopencloud.marketplace.validators.collections.CollectionFactory;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
@@ -152,8 +155,18 @@ public class CollectionService {
 
             UUID oldThumbnailId = collection.getThumbnail() != null ? collection.getThumbnail().getThumbnailId() : null;
 
-            collection.setTitle(collectionCreationDto.getTitle());
-            collection.setDescription(collectionCreationDto.getDescription());
+            if (StringUtils.isBlank(collectionCreationDto.getTitle())) {
+                errors.rejectValue("title", "field.required", "Title is required");
+            } else {
+                collection.setTitle(LineBreakConverter.removeLineBreaks(collectionCreationDto.getTitle()));
+            }
+
+            if (StringUtils.isBlank(collectionCreationDto.getDescription())) {
+                errors.rejectValue("description", "field.required", "Description is required");
+            } else {
+                collection.setDescription(MarkdownConverter.convertHtmlToMarkdown(collectionCreationDto.getDescription()));
+            }
+
             collection.setVisible(collectionCreationDto.isVisible());
             
             // we need to copy the flag across so we check to ensure the new and old

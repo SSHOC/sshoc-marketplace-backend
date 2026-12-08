@@ -19,11 +19,14 @@ import eu.sshopencloud.marketplace.repositories.actors.ActorRoleRepository;
 import eu.sshopencloud.marketplace.repositories.items.VersionedItemRepository;
 import eu.sshopencloud.marketplace.services.auth.LoggedInUserHolder;
 import eu.sshopencloud.marketplace.services.collections.CollectionException;
+import eu.sshopencloud.marketplace.services.text.LineBreakConverter;
+import eu.sshopencloud.marketplace.services.text.MarkdownConverter;
 import eu.sshopencloud.marketplace.validators.items.ItemMediaFactory;
 import eu.sshopencloud.marketplace.domain.media.MediaStorageService;
 import eu.sshopencloud.marketplace.domain.media.exception.MediaNotAvailableException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.BeanPropertyBindingResult;
@@ -65,8 +68,18 @@ public class CollectionFactory {
 
         Collection collection = new Collection();
 
-        collection.setTitle(collectionCreationDto.getTitle());
-        collection.setDescription(collectionCreationDto.getDescription());
+        if (StringUtils.isBlank(collectionCreationDto.getTitle())) {
+            errors.rejectValue("title", "field.required", "Title is required");
+        } else {
+            collection.setTitle(LineBreakConverter.removeLineBreaks(collectionCreationDto.getTitle()));
+        }
+
+        if (StringUtils.isBlank(collectionCreationDto.getDescription())) {
+            errors.rejectValue("description", "field.required", "Description is required");
+        } else {
+            collection.setDescription(MarkdownConverter.convertHtmlToMarkdown(collectionCreationDto.getDescription()));
+        }
+
         collection.setVisible(collectionCreationDto.isVisible());
         
         collection.setRecommended(collectionCreationDto.isRecommended());
