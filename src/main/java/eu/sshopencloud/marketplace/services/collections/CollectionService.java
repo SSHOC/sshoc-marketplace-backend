@@ -168,6 +168,12 @@ public class CollectionService {
             }
 
             collection.setVisible(collectionCreationDto.isVisible());
+
+            if (!collection.isVisible()) {
+                // this ensures that if a collection is made private it will no longer
+                // be recommended, because only public collections can be recommended
+                collection.setRecommended(false);
+            }
             
             collection.setUpdatedAt(ZonedDateTime.now());
 
@@ -320,13 +326,6 @@ public class CollectionService {
         indexCollectionService.removeFromIndex(collection.get());
     }
 
-    public CollectionRecommendedDto isCollectionRecommended(long id) {
-        Collection collection = collectionRepository.findById(id)
-            .orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", id)));
-
-        return new CollectionRecommendedDto(collection.isRecommended());
-    }
-
     public CollectionRecommendedDto updateRecommendedStatus(long id, CollectionRecommendedDto dto) {
 
         BeanPropertyBindingResult errors = new BeanPropertyBindingResult(dto, "CollectionRecommended");
@@ -336,14 +335,19 @@ public class CollectionService {
                 "recommended",
                 "field.required",
                 "The recommended flag must be provided");
-        }
-
-        if (errors.hasErrors()) {
             throw new ValidationException(errors);
         }
 
         Collection collection = collectionRepository.findById(id)
             .orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", id)));
+
+        if (dto.getRecommended() && !collection.isVisible()) {
+            errors.rejectValue(
+                "recommended",
+                "field.invalid",
+                "Only public collections can be recommended");
+            throw new ValidationException(errors);
+        }
 
         collection.setRecommended(dto.getRecommended());
 

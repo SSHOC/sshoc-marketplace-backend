@@ -1944,4 +1944,78 @@ class CollectionControllerITCase extends CollectionControllerTest {
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
     }
+
+    @Test
+    void shouldNotAllowToRecommendPrivateCollection() throws Exception {
+
+        //given - a private collection
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionRecommendedDto recommendedDto = new CollectionRecommendedDto(true);
+        String recommendedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(recommendedDto);
+
+        //when / then - only public collections can be recommended
+        mvc.perform(put("/api/collections/{collectionId}/recommended", createdCollection.getId())
+                        .content(recommendedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("errors[0].field", is("recommended")))
+                .andExpect(jsonPath("errors[0].code", is("field.invalid")))
+                .andExpect(jsonPath("errors[0].message", is("Only public collections can be recommended")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldClearRecommendedFlagWhenCollectionIsMadePrivate() throws Exception {
+
+        //given - a public collection that a moderator has recommended
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionRecommendedDto recommendedDto = new CollectionRecommendedDto(true);
+        String recommendedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(recommendedDto);
+
+        mvc.perform(put("/api/collections/{collectionId}/recommended", createdCollection.getId())
+                        .content(recommendedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("recommended", is(true)));
+
+        //when - the owner makes the recommended collection private
+        collection.setVisible(false);
+        String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
+
+        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
+                        .content(modifiedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("visible", is(false)))
+                .andExpect(jsonPath("recommended", is(false)));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        //then - the reversion is persisted, checked via the flag's own endpoint
+        mvc.perform(get("/api/collections/{collectionId}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("recommended", is(false)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
 }
