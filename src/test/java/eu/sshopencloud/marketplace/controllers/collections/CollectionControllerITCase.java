@@ -2010,12 +2010,76 @@ class CollectionControllerITCase extends CollectionControllerTest {
         entityManager.clear();
 
         //then - the reversion is persisted, checked via the flag's own endpoint
+        // note we now have to do this as the owner of the collection, because
+        // the endpoint now 404s for non-owners of private collections
         mvc.perform(get("/api/collections/{collectionId}", createdCollection.getId())
-                        .contentType(MediaType.APPLICATION_JSON))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("recommended", is(false)));
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnPrivateCollectionToOwnerModeratorsAndAdministrators() throws Exception {
+
+        //given - a private collection owned by a contributor
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Private collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        // the owner can see their own private collection
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("title", is("Private collection")))
+                .andExpect(jsonPath("visible", is(false)));
+
+        // and so can moderators and administrators, even though they are not the owner
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isOk());
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotReturnPrivateCollectionToOtherUsers() throws Exception {
+
+        //given - a private collection owned by a moderator
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Private collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, MODERATOR_JWT);
+
+        // authenticated non-owners get a 404 rather than a 403, so the existence
+        // of a private collection is not revealed
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isNotFound());
+
+        // and so do unauthenticated callers
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
+
+        //cleanup
+        removeCollection(createdCollection.getId(), MODERATOR_JWT);
     }
 }

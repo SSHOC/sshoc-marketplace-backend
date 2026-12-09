@@ -7,6 +7,7 @@ import eu.sshopencloud.marketplace.dto.collections.*;
 import eu.sshopencloud.marketplace.dto.inbox.MessageDto;
 import eu.sshopencloud.marketplace.mappers.collections.CollectionListMapper;
 import eu.sshopencloud.marketplace.mappers.collections.CollectionMapper;
+import eu.sshopencloud.marketplace.model.auth.User;
 import eu.sshopencloud.marketplace.model.collections.Collection;
 import eu.sshopencloud.marketplace.model.collections.CollectionContributor;
 import eu.sshopencloud.marketplace.model.collections.CollectionItem;
@@ -141,6 +142,12 @@ public class CollectionService {
         Collection collection =
                 collectionRepository.findById(id).orElseThrow(() -> new EntityNotFoundException(String.format(
                         "Collection with id %s not found", id)));
+
+        if (!collection.isVisible() &&!isCollectionUpdatePossible(collection)) {
+            // identical 404 to a missing collection - do not reveal that a private
+            // collection exists at this id
+            throw new EntityNotFoundException(String.format("Collection with id %s not found", id));
+        }
 
         return CollectionMapper.INSTANCE.toDto(collection, pageCoords);
     }
@@ -355,10 +362,13 @@ public class CollectionService {
     }
 
     private boolean isCollectionUpdatePossible(Collection collection) {
-        if (collection.getOwner().equals(LoggedInUserHolder.getLoggedInUser())) {
-            return true;
-        }
-        return LoggedInUserHolder.getLoggedInUser().isModerator();
+        User user = LoggedInUserHolder.getLoggedInUser();
+
+        if (user == null) return false;
+        
+        if (collection.getOwner().equals(user)) return true;
+
+        return user.isModerator();
     }
 
 
