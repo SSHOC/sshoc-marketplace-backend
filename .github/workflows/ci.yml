@@ -20,15 +20,15 @@ jobs:
       - name: Get environment from git ref
         id: get_environment_from_git_ref
         run: |
-          echo "Running on branch ${{ github.ref_name }}"
-          if [ "${{ github.ref }}" = "refs/heads/master" ]; then
+          echo "Running on branch $GITHUB_REF_NAME"
+          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
             echo "environment=production"
-            echo "environment=production" >> $GITHUB_OUTPUT
-            echo "environment_short=prod" >> $GITHUB_OUTPUT
+            echo "environment=production" >> "$GITHUB_OUTPUT"
+            echo "environment_short=prod" >> "$GITHUB_OUTPUT"
           else
-            echo "environment=review/${{ github.ref_name }}"
-            echo "environment=review/${{ github.ref_name }}" >> $GITHUB_OUTPUT
-            echo "environment_short=$(echo -n ${{ github.ref_name }} | sed s/feature_// | tr '_' '-' | tr '[:upper:]' '[:lower:]' )" >> $GITHUB_OUTPUT
+            echo "environment=review/$GITHUB_REF_NAME"
+            echo "environment=review/$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "environment_short=$(echo -n "$GITHUB_REF_NAME" | sed s/feature_// | tr '_' '-' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
           fi
   _1:
     needs: [setup_workflow_env]
