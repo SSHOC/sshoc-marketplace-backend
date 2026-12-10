@@ -15,6 +15,7 @@ import eu.sshopencloud.marketplace.services.actors.event.ActorChangedEvent;
 import eu.sshopencloud.marketplace.services.auth.LoggedInUserHolder;
 import eu.sshopencloud.marketplace.services.items.ItemsService;
 import eu.sshopencloud.marketplace.services.search.IndexActorService;
+import eu.sshopencloud.marketplace.services.collections.CollectionService;
 import eu.sshopencloud.marketplace.validators.actors.ActorFactory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -49,6 +50,8 @@ public class ActorService {
     private final ActorHistoryService actorHistoryService;
 
     private final IndexActorService indexActor;
+
+    private final CollectionService collectionService;
 
 
     public PaginatedActors getActors(PageCoords pageCoords) {
@@ -124,9 +127,12 @@ public class ActorService {
                 throw new IllegalArgumentException("Cannot delete actors that are affiliations of other actors!");
             } else {
                 itemsService.removeActorFromAllItems(id);
+                collectionService.removeActorFromAllCollections(id);   // NEW: scrub collection contributions too
             }
         } else if (itemsService.isContributorOfItem(id)) {
             throw new IllegalArgumentException("Cannot delete actors that are contributors of items!");
+        } else if (collectionService.isContributorOfCollection(id)) {  // NEW
+            throw new IllegalArgumentException("Cannot delete actors that are contributors of collections!");
         }
 
         if (actorRepository.existsActorByAffiliationActorId(id)) {

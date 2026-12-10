@@ -35,17 +35,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
 
-
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -298,7 +300,9 @@ class CollectionControllerITCase extends CollectionControllerTest {
                 .andExpect(jsonPath("visible", is(Boolean.valueOf("true"))))
                 .andExpect(jsonPath("collectionItems.items", Matchers.hasSize(2)))
                 .andExpect(jsonPath("collectionItems.items[0].persistentId", is("vHQEhe")))
+                .andExpect(jsonPath("collectionItems.items[0].category", is("workflow")))
                 .andExpect(jsonPath("collectionItems.items[1].persistentId", is("WfcKvG")))
+                .andExpect(jsonPath("collectionItems.items[1].category", is("training-material")))
                 .andReturn().getResponse().getContentAsString();
 
         //cleanup
@@ -399,6 +403,174 @@ class CollectionControllerITCase extends CollectionControllerTest {
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotAllowToNullifyTitle() throws Exception {
+
+        //given
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when
+        collection.setTitle(null);
+        String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
+
+        //then
+        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
+                        .content(modifiedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("errors[0].field", is("title")))
+                .andExpect(jsonPath("errors[0].code", is("field.required")))
+                .andExpect(jsonPath("errors[0].message", is("Title is required")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotAllowToNullifyDescription() throws Exception {
+
+        //given
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when
+        collection.setDescription(null);
+        String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
+
+        //then
+        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
+                        .content(modifiedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("errors[0].field", is("description")))
+                .andExpect(jsonPath("errors[0].code", is("field.required")))
+                .andExpect(jsonPath("errors[0].message", is("Description is required")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldGetAndDeleteCollectionWithThumbnailAndContributor() throws Exception {
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        // upload a media file to get a valid mediaId
+        UUID seriouscatId = MediaTestUploadUtils.uploadMedia(mvc, mapper, "seriouscat.jpg", CONTRIBUTOR_JWT);
+
+        // Create a thumbnail using the valid mediaId
+        ItemMediaCore thumbnail = new ItemMediaCore();
+        thumbnail.setInfo(new MediaDetailsId(seriouscatId));
+
+        // use the same concept as in the VocabularyControllerITCase test, so that we know the concept exists in the database
+        thumbnail.setConcept(new ConceptId("Qhull", new VocabularyId("software-license"), null));
+        collection.setThumbnail(thumbnail);
+
+        CollectionCreationContributorDto initialC1 = new CollectionCreationContributorDto();
+        initialC1.setActor(new ActorId(2L));
+        initialC1.setRole(new ActorRoleId("author"));
+        collection.getContributors().add(initialC1);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+
+         // Flush and clear the persistence context so that the GET below loads the
+        // collection fresh from the database. Without this, findById hits the
+        // first-level cache and returns the same in-memory entity the POST response
+        // was built from, so the bug is never exercised.
+        entityManager.flush();
+        entityManager.clear();
+        
+        //when / then - loading the collection from the database must not blow up.
+        // Before the fix this returns 500 Handler dispatch failed: StackOverflowError
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("title", is("Simple collection")))
+                .andExpect(jsonPath("thumbnail.mediaId", is(seriouscatId.toString())));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        // and - deletion must work too; this also cleans the collection up
+        mvc.perform(delete("/api/collections/{id}", createdCollection.getId())
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldNotDeleteActorThatIsReferencedAsCollectionContributor() throws Exception {
+
+        //given - a dedicated actor, so shared test data is left alone
+        String actorPayload = """
+                {
+                    "name": "Collection contributor deletion test",
+                    "externalIds": [],
+                    "affiliations": []
+                }
+                """;
+
+        String actorResponse = mvc.perform(post("/api/actors")
+                        .content(actorPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        long actorId = mapper.readTree(actorResponse).get("id").asLong();
+
+        // and - a collection on which the actor is a contributor
+        // (no thumbnail needed - contributor-only collections load and delete fine)
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Collection referencing deletable actor");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionCreationContributorDto contributor = new CollectionCreationContributorDto();
+        contributor.setActor(new ActorId(actorId));
+        contributor.setRole(new ActorRoleId("author"));
+        collection.getContributors().add(contributor);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        // sanity check - the contributor must actually be on the collection,
+        // otherwise everything after this proves nothing
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("contributors[0].actor.name",
+                        is("Collection contributor deletion test")));
+
+        //when / then - deleting a referenced actor must fail with a meaningful
+        // conflict, not a 500 FK violation. NOT_SUPPORTED suspends the test
+        // transaction so each request commits, like a real deployment - otherwise
+        // the delete SQL is deferred and the request misleadingly returns 200.
+        mvc.perform(delete("/api/actors/{id}", actorId)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isBadRequest());
+
+        // and - once the collection is gone, the actor is deletable again
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+
+        mvc.perform(delete("/api/actors/{id}", actorId)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -1657,5 +1829,257 @@ class CollectionControllerITCase extends CollectionControllerTest {
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnJsonErrorWhenSuggestedItemDoesNotExist() throws Exception {
+
+        //given - a collection to suggest an item for
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionSuggestionCreationDto suggestion = new CollectionSuggestionCreationDto();
+        suggestion.setItemPersistentId("doesNotExist");
+
+        String payload = TestJsonMapper.serializingObjectMapper().writeValueAsString(suggestion);
+
+        //when / then - same contract as above: JSON error body, not plain text
+        mvc.perform(post("/api/collections/{id}/suggestions", createdCollection.getId())
+                        .content(payload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("errors[0].field", is("itemPersistentId")))
+                .andExpect(jsonPath("errors[0].code", is("field.invalid")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldEchoRequestedPageInCollectionsList() throws Exception {
+
+        //given - at least one public collection so the list is non-empty
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when / then - requests are 1-based, so the response must echo the
+        // requested page (currently returns 0)
+        mvc.perform(get("/api/collections")
+                        .param("page", "1")
+                        .param("perpage", "1")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("page", is(1)))
+                .andExpect(jsonPath("perpage", is(1)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnCorrectPagesCountForCollectionItems() throws Exception {
+
+        //given - a collection with two items
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+        collection.setContainedItems(Arrays.asList("WfcKvG", "Xgufde"));
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        //when / then - two hits with perpage 1 means two pages, so page 2 of the
+        // collection items must report pages: 2 (currently reports 0)
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .param("page", "2")
+                        .param("perpage", "1")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collectionItems.hits", is(2)))
+                .andExpect(jsonPath("collectionItems.perpage", is(1)))
+                .andExpect(jsonPath("collectionItems.pages", is(2)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldEchoRequestedPageInCollectionsListForOwnedByCallerMode() throws Exception {
+
+        //given - a private collection owned by the caller, so only this read
+        // mode can return it
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when / then - requests are 1-based, so the response must echo the
+        // requested page (this mode previously returned 0 like the public list)
+        mvc.perform(get("/api/collections")
+                        .param("readMode", "OWNED_BY_CALLER")
+                        .param("page", "1")
+                        .param("perpage", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("hits", Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("page", is(1)))
+                .andExpect(jsonPath("perpage", is(1)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotAllowToRecommendPrivateCollection() throws Exception {
+
+        //given - a private collection
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionRecommendedDto recommendedDto = new CollectionRecommendedDto(true);
+        String recommendedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(recommendedDto);
+
+        //when / then - only public collections can be recommended
+        mvc.perform(put("/api/collections/{collectionId}/recommended", createdCollection.getId())
+                        .content(recommendedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("errors[0].field", is("recommended")))
+                .andExpect(jsonPath("errors[0].code", is("field.invalid")))
+                .andExpect(jsonPath("errors[0].message", is("Only public collections can be recommended")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldClearRecommendedFlagWhenCollectionIsMadePrivate() throws Exception {
+
+        //given - a public collection that a moderator has recommended
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Simple collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionRecommendedDto recommendedDto = new CollectionRecommendedDto(true);
+        String recommendedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(recommendedDto);
+
+        mvc.perform(put("/api/collections/{collectionId}/recommended", createdCollection.getId())
+                        .content(recommendedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("recommended", is(true)));
+
+        //when - the owner makes the recommended collection private
+        collection.setVisible(false);
+        String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
+
+        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
+                        .content(modifiedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("visible", is(false)))
+                .andExpect(jsonPath("recommended", is(false)));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        //then - the reversion is persisted, checked via the flag's own endpoint
+        // note we now have to do this as the owner of the collection, because
+        // the endpoint now 404s for non-owners of private collections
+        mvc.perform(get("/api/collections/{collectionId}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("recommended", is(false)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnPrivateCollectionToOwnerModeratorsAndAdministrators() throws Exception {
+
+        //given - a private collection owned by a contributor
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Private collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        // the owner can see their own private collection
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("title", is("Private collection")))
+                .andExpect(jsonPath("visible", is(false)));
+
+        // and so can moderators and administrators, even though they are not the owner
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isOk());
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotReturnPrivateCollectionToOtherUsers() throws Exception {
+
+        //given - a private collection owned by a moderator
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Private collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(false);
+
+        CollectionDto createdCollection = createCollection(collection, MODERATOR_JWT);
+
+        // authenticated non-owners get a 404 rather than a 403, so the existence
+        // of a private collection is not revealed
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isNotFound());
+
+        // and so do unauthenticated callers
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
+
+        //cleanup
+        removeCollection(createdCollection.getId(), MODERATOR_JWT);
     }
 }

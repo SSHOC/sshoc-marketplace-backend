@@ -15,5 +15,4 @@ public class SolrDateTimeFormatter {
     public String formatDateTime(ZonedDateTime date) {
         return date.format(dateTimeFormatter);
     }
-
 }

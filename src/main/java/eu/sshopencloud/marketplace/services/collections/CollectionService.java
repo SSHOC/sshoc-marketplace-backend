@@ -7,20 +7,27 @@ import eu.sshopencloud.marketplace.dto.collections.*;
 import eu.sshopencloud.marketplace.dto.inbox.MessageDto;
 import eu.sshopencloud.marketplace.mappers.collections.CollectionListMapper;
 import eu.sshopencloud.marketplace.mappers.collections.CollectionMapper;
+import eu.sshopencloud.marketplace.model.auth.User;
 import eu.sshopencloud.marketplace.model.collections.Collection;
+import eu.sshopencloud.marketplace.model.collections.CollectionContributor;
 import eu.sshopencloud.marketplace.model.collections.CollectionItem;
 import eu.sshopencloud.marketplace.model.items.VersionedItem;
+import eu.sshopencloud.marketplace.repositories.collections.CollectionContributorCriteriaRepository;
 import eu.sshopencloud.marketplace.repositories.collections.CollectionRepository;
 import eu.sshopencloud.marketplace.repositories.items.VersionedItemRepository;
 import eu.sshopencloud.marketplace.services.auth.LoggedInUserHolder;
 import eu.sshopencloud.marketplace.services.inbox.MessagesService;
 import eu.sshopencloud.marketplace.services.search.IndexCollectionService;
 import eu.sshopencloud.marketplace.services.search.IndexItemService;
+import eu.sshopencloud.marketplace.services.text.LineBreakConverter;
+import eu.sshopencloud.marketplace.services.text.MarkdownConverter;
 import eu.sshopencloud.marketplace.validators.ValidationException;
 import eu.sshopencloud.marketplace.validators.collections.CollectionFactory;
 import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
@@ -38,6 +45,7 @@ import java.util.UUID;
 @Service
 @Transactional
 @Slf4j
+@RequiredArgsConstructor
 public class CollectionService {
 
     private final CollectionRepository collectionRepository;
@@ -47,18 +55,7 @@ public class CollectionService {
     private final MessagesService messagesService;
     private final CollectionFactory collectionFactory;
     private final MediaStorageService mediaStorageService;
-
-    public CollectionService(CollectionRepository collectionRepository,
-                             VersionedItemRepository versionedItemRepository, IndexCollectionService indexCollectionService, IndexItemService indexItemService, MessagesService messagesService,
-                             CollectionFactory collectionFactory, MediaStorageService mediaStorageService) {
-        this.collectionRepository = collectionRepository;
-        this.versionedItemRepository = versionedItemRepository;
-        this.indexCollectionService = indexCollectionService;
-        this.indexItemService = indexItemService;
-        this.messagesService = messagesService;
-        this.collectionFactory = collectionFactory;
-        this.mediaStorageService = mediaStorageService;
-    }
+    private final CollectionContributorCriteriaRepository collectionContributorCriteriaRepository;
 
     public CollectionDto createCollection(CollectionCreationDto collectionCore) {
 
@@ -93,36 +90,64 @@ public class CollectionService {
         }
     }
 
+       private PaginatedCollections toPaginatedCollections(Page<Collection> collections, PageCoords pageCoords) {
+        return PaginatedCollections.builder()
+                .collections(CollectionListMapper.INSTANCE.toDto(collections.getContent()))
+                .count(collections.getContent().size())
+                .hits(collections.getTotalElements())
+                .page(pageCoords.getPage())
+                .perpage(pageCoords.getPerpage())
+                .pages(collections.getTotalPages())
+                .build();
+    }
+
     private PaginatedCollections getPublicCollections(PageCoords pageCoords) {
-        PageRequest pageRequest = PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage());
-        Page<Collection> collections = collectionRepository.findAllByVisibleTrue(pageRequest);
-        return PaginatedCollections.builder().collections(CollectionListMapper.INSTANCE.toDto(collections.getContent())).count(collections.getContent().size()).hits(collections.getTotalElements()).page(pageRequest.getPageNumber()).perpage(pageRequest.getPageSize()).pages(collections.getTotalPages()).build();
+        Page<Collection> collections = collectionRepository.findAllByVisibleTrue(
+                PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage()));
+        return toPaginatedCollections(collections, pageCoords);
     }
 
     private PaginatedCollections getUserPrivateCollections(PageCoords pageCoords) {
         if (LoggedInUserHolder.getLoggedInUser() == null) {
-            return PaginatedCollections.builder().collections(Collections.emptyList()).count(0).hits(0).page(0).perpage(0).pages(0).build();
+            return emptyPaginatedCollections(pageCoords);
         }
-        PageRequest pageRequest = PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage());
-        Page<Collection> collections =
-                collectionRepository.findAllByOwnerAndVisible(LoggedInUserHolder.getLoggedInUser(), false, pageRequest);
-        return PaginatedCollections.builder().collections(CollectionListMapper.INSTANCE.toDto(collections.getContent())).count(collections.getContent().size()).hits(collections.getTotalElements()).page(pageRequest.getPageNumber()).perpage(pageRequest.getPageSize()).pages(collections.getTotalPages()).build();
+        Page<Collection> collections = collectionRepository.findAllByOwnerAndVisible(
+                LoggedInUserHolder.getLoggedInUser(), false,
+                PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage()));
+        return toPaginatedCollections(collections, pageCoords);
     }
 
     private PaginatedCollections getCollectionsOwnedByCaller(PageCoords pageCoords) {
         if (LoggedInUserHolder.getLoggedInUser() == null) {
-            return PaginatedCollections.builder().collections(Collections.emptyList()).count(0).hits(0).page(0).perpage(0).pages(0).build();
+            return emptyPaginatedCollections(pageCoords);
         }
-        PageRequest pageRequest = PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage());
-        Page<Collection> collections =
-                collectionRepository.findAllByOwner(LoggedInUserHolder.getLoggedInUser(), pageRequest);
-        return PaginatedCollections.builder().collections(CollectionListMapper.INSTANCE.toDto(collections.getContent())).count(collections.getContent().size()).hits(collections.getTotalElements()).page(pageRequest.getPageNumber()).perpage(pageRequest.getPageSize()).pages(collections.getTotalPages()).build();
+        Page<Collection> collections = collectionRepository.findAllByOwner(
+                LoggedInUserHolder.getLoggedInUser(),
+                PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage()));
+        return toPaginatedCollections(collections, pageCoords);
+    }
+
+    private PaginatedCollections emptyPaginatedCollections(PageCoords pageCoords) {
+        return PaginatedCollections.builder()
+                .collections(Collections.emptyList())
+                .count(0)
+                .hits(0)
+                .page(pageCoords.getPage())
+                .perpage(pageCoords.getPerpage())
+                .pages(0)
+                .build();
     }
 
     public CollectionDto getCollection(long id, PageCoords pageCoords) {
         Collection collection =
                 collectionRepository.findById(id).orElseThrow(() -> new EntityNotFoundException(String.format(
                         "Collection with id %s not found", id)));
+
+        if (!collection.isVisible() &&!isCollectionUpdatePossible(collection)) {
+            // identical 404 to a missing collection - do not reveal that a private
+            // collection exists at this id
+            throw new EntityNotFoundException(String.format("Collection with id %s not found", id));
+        }
 
         return CollectionMapper.INSTANCE.toDto(collection, pageCoords);
     }
@@ -137,9 +162,25 @@ public class CollectionService {
 
             UUID oldThumbnailId = collection.getThumbnail() != null ? collection.getThumbnail().getThumbnailId() : null;
 
-            collection.setTitle(collectionCreationDto.getTitle());
-            collection.setDescription(collectionCreationDto.getDescription());
+            if (StringUtils.isBlank(collectionCreationDto.getTitle())) {
+                errors.rejectValue("title", "field.required", "Title is required");
+            } else {
+                collection.setTitle(LineBreakConverter.removeLineBreaks(collectionCreationDto.getTitle()));
+            }
+
+            if (StringUtils.isBlank(collectionCreationDto.getDescription())) {
+                errors.rejectValue("description", "field.required", "Description is required");
+            } else {
+                collection.setDescription(MarkdownConverter.convertHtmlToMarkdown(collectionCreationDto.getDescription()));
+            }
+
             collection.setVisible(collectionCreationDto.isVisible());
+
+            if (!collection.isVisible()) {
+                // this ensures that if a collection is made private it will no longer
+                // be recommended, because only public collections can be recommended
+                collection.setRecommended(false);
+            }
             
             collection.setUpdatedAt(ZonedDateTime.now());
 
@@ -214,8 +255,23 @@ public class CollectionService {
                 collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
 
         if (isCollectionSuggestionAddingPossible(collection)) {
+            BeanPropertyBindingResult errors = new BeanPropertyBindingResult(suggestionCreationDto, "CollectionSuggestion");
+
+            if (suggestionCreationDto.getItemPersistentId() == null) {
+                errors.rejectValue("itemPersistentId", "field.required", "the item persistentId must be provided");
+            } else if (!versionedItemRepository.existsById(suggestionCreationDto.getItemPersistentId())) {
+                errors.rejectValue("itemPersistentId", "field.invalid",
+                        String.format("item with persistentId %s does not exist", suggestionCreationDto.getItemPersistentId()));
+            }
+
+            if (errors.hasErrors()) {
+                throw new ValidationException(errors);
+            }
+
+            // this should never throw an exception because we have already checked that the
+            // item exists, but we will throw an exception if it does not exist for some reason
             VersionedItem versionedItem =
-                    versionedItemRepository.findById(suggestionCreationDto.getItemPersistentId()).orElseThrow(() -> new CollectionException("Provided persistenId does not exist"));
+                    versionedItemRepository.findById(suggestionCreationDto.getItemPersistentId()).orElseThrow(() -> new CollectionException("Provided persistentId does not exist"));
 
             CollectionItem collectionItem = new CollectionItem();
             collectionItem.setSuggested(true);
@@ -277,13 +333,6 @@ public class CollectionService {
         indexCollectionService.removeFromIndex(collection.get());
     }
 
-    public CollectionRecommendedDto isCollectionRecommended(long id) {
-        Collection collection = collectionRepository.findById(id)
-            .orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", id)));
-
-        return new CollectionRecommendedDto(collection.isRecommended());
-    }
-
     public CollectionRecommendedDto updateRecommendedStatus(long id, CollectionRecommendedDto dto) {
 
         BeanPropertyBindingResult errors = new BeanPropertyBindingResult(dto, "CollectionRecommended");
@@ -293,14 +342,19 @@ public class CollectionService {
                 "recommended",
                 "field.required",
                 "The recommended flag must be provided");
-        }
-
-        if (errors.hasErrors()) {
             throw new ValidationException(errors);
         }
 
         Collection collection = collectionRepository.findById(id)
             .orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", id)));
+
+        if (dto.getRecommended() && !collection.isVisible()) {
+            errors.rejectValue(
+                "recommended",
+                "field.invalid",
+                "Only public collections can be recommended");
+            throw new ValidationException(errors);
+        }
 
         collection.setRecommended(dto.getRecommended());
 
@@ -308,10 +362,13 @@ public class CollectionService {
     }
 
     private boolean isCollectionUpdatePossible(Collection collection) {
-        if (collection.getOwner().equals(LoggedInUserHolder.getLoggedInUser())) {
-            return true;
-        }
-        return LoggedInUserHolder.getLoggedInUser().isModerator();
+        User user = LoggedInUserHolder.getLoggedInUser();
+
+        if (user == null) return false;
+        
+        if (collection.getOwner().equals(user)) return true;
+
+        return user.isModerator();
     }
 
 
@@ -331,6 +388,21 @@ public class CollectionService {
             log.debug("It is not possible to change suggestion status for collection: {}", collection);
             return false;
         }
+    }
+
+    public boolean isContributorOfCollection(Long actorId) {
+        return collectionContributorCriteriaRepository.existsByActorId(actorId);
+    }
+
+    public void removeActorFromAllCollections(Long actorId) {
+        List<CollectionContributor> contributors = collectionContributorCriteriaRepository.findByActorId(actorId);
+        if (contributors.isEmpty()) {
+            return;
+        }
+        collectionContributorCriteriaRepository.deleteByActorId(actorId);
+        
+        // as far as I can see the contributors are not part of the solr document
+        // for a collection so we won't need to reindex the collections here.
     }
 
     public enum CollectionsReadMode {
