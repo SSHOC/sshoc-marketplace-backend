@@ -56,13 +56,6 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value={{sha}}
-      - name: Create build environment
-        env:
-          SECRETS_CONTEXT: ${{ toJson(secrets) }}
-          VARS_CONTEXT: ${{ toJson(vars) }} 
-        run: |
-          echo -n "$SECRETS_CONTEXT" | jq -r '[to_entries[]|select(.key|startswith("K8S_SECRET_"))]|map("\(.key|sub("K8S_SECRET_"; ""))=\(.value|tostring|@sh)")|.[]' > secrets.env
-          echo -n "$VARS_CONTEXT" | jq -r '[to_entries[]|select(.key|startswith("K8S_SECRET_"))]|map("  \(.key|sub("K8S_SECRET_"; "")): \(.value|tostring|@base64)")|.[]' >> secrets.env
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Build and push
@@ -72,8 +65,6 @@ jobs:
           file: Dockerfile-acdh-ch
           platforms: linux/amd64
           push: true
-          secret-files: |
-            "secrets_env=./secrets.env"
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -97,8 +88,6 @@ jobs:
           context: etc/solr
           platforms: linux/amd64
           push: true
-          secret-files: |
-            "secrets_env=./secrets.env"
           tags: ${{ steps.meta-solr.outputs.tags }}
           labels: ${{ steps.meta-solr.outputs.labels }}
           cache-from: type=gha
