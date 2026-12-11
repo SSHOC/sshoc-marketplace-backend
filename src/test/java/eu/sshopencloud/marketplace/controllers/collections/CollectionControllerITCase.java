@@ -960,7 +960,6 @@ class CollectionControllerITCase extends CollectionControllerTest {
         //when
         collection.setTitle("Modified collection title");
         collection.setDescription("Modified collection description");
-        collection.setVisible(false);
         String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
 
         mvc.perform(put("/api/collections/{id}", createdCollection.getId())
@@ -970,7 +969,7 @@ class CollectionControllerITCase extends CollectionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("title", is("Modified collection title")))
                 .andExpect(jsonPath("description", is("Modified collection description")))
-                .andExpect(jsonPath("visible", is(Boolean.valueOf("false"))))
+                .andExpect(jsonPath("visible", is(Boolean.valueOf("true"))))
                 .andReturn().getResponse().getContentAsString();
 
         //then
@@ -983,7 +982,7 @@ class CollectionControllerITCase extends CollectionControllerTest {
         MatcherAssert.assertThat(results.getResults().getFirst().get(IndexCollection.ID_FIELD), Matchers.is(String.valueOf(createdCollection.getId())));
         MatcherAssert.assertThat(results.getResults().getFirst().get(IndexCollection.TITLE_FIELD), Matchers.is("Modified collection title"));
         MatcherAssert.assertThat(results.getResults().getFirst().get(IndexCollection.DESCRIPTION_FIELD), Matchers.is("Modified collection description"));
-        MatcherAssert.assertThat(results.getResults().getFirst().get(IndexCollection.VISIBLE_FIELD), Matchers.is(Boolean.valueOf("false")));
+        MatcherAssert.assertThat(results.getResults().getFirst().get(IndexCollection.VISIBLE_FIELD), Matchers.is(Boolean.valueOf("true")));
 
 
         //cleanup

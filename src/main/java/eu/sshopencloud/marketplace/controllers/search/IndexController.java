@@ -1,6 +1,7 @@
 package eu.sshopencloud.marketplace.controllers.search;
 
 import eu.sshopencloud.marketplace.services.search.IndexActorService;
+import eu.sshopencloud.marketplace.services.search.IndexCollectionService;
 import eu.sshopencloud.marketplace.services.search.IndexConceptService;
 import eu.sshopencloud.marketplace.services.search.IndexItemService;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ public class IndexController {
     private final IndexItemService indexItemService;
     private final IndexConceptService indexConceptService;
     private final IndexActorService indexActorService;
+    private final IndexCollectionService indexCollectionService;
 
 
     @PutMapping(path = "/item-reindex")
@@ -34,6 +36,11 @@ public class IndexController {
     @PutMapping(path = "/actor-reindex")
     public void reindexActors() {
         indexActorService.reindexActors();
+    }
+
+    @PutMapping(path = "/collection-reindex")
+    public void reindexCollections() {
+        indexCollectionService.reindexCollections();
     }
 
 }

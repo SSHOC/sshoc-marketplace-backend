@@ -79,7 +79,8 @@ public class WebSecurityConfig {
                 .authorizeRequests()
                 .requestMatchers(HttpMethod.PUT, "/api/item-reindex").hasAuthority(Authority.ADMINISTRATOR.name())
                 .requestMatchers(HttpMethod.PUT, "/api/item-autocomplete-rebuild").hasAuthority(Authority.ADMINISTRATOR.name())
-                .requestMatchers(HttpMethod.PUT, "/api/concept-reindex").hasAuthority(Authority.ADMINISTRATOR.name());
+                .requestMatchers(HttpMethod.PUT, "/api/concept-reindex").hasAuthority(Authority.ADMINISTRATOR.name())
+                .requestMatchers(HttpMethod.PUT, "/api/collection-reindex").hasAuthority(Authority.ADMINISTRATOR.name());
         http
                 .authorizeRequests()
                 .requestMatchers(HttpMethod.GET, "/api/users/*/password").authenticated()

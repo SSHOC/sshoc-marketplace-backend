@@ -357,9 +357,7 @@ public class SearchService {
 
         SearchQueryCriteria queryCriteria = new CollectionSearchQueryPhrase(q, advanced);
 
-        User currentUser = LoggedInUserHolder.getLoggedInUser();
-
-        QueryResponse facetPage = searchCollectionRepository.findByQuery(queryCriteria, currentUser, pageable);
+        QueryResponse facetPage = searchCollectionRepository.findByQuery(queryCriteria, pageable);
 
         return PaginatedSearchCollection.builder()
                 .q(q)
