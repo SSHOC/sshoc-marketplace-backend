@@ -110,14 +110,15 @@ class SearchController {
     }
 
     @GetMapping(path = "/collection-search", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(description = "Search among actors.")
+    @Operation(description = "Search among collections.")
     public ResponseEntity<PaginatedSearchCollection> searchCollections(
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "page", required = false) @Schema(description = "Page numbers start at 1", minimum = "1") Integer page,
             @RequestParam(value = "advanced", defaultValue = "false") boolean advanced,
+            @RequestParam(value = "recommended", required = false, defaultValue = "false") @Schema(description = "If true, only recommended collections are returned; otherwise all collections are returned") Boolean recommended,
             @RequestParam(value = "perpage", required = false) @Schema(minimum = "1") Integer perpage)
             throws PageTooLargeException {
 
-        return ResponseEntity.ok(searchService.searchCollections(q, advanced, pageCoordsValidator.validate(page, perpage)));
+        return ResponseEntity.ok(searchService.searchCollections(q, advanced, recommended, pageCoordsValidator.validate(page, perpage)));
     }
 }

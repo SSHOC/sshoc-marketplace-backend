@@ -21,6 +21,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static eu.sshopencloud.marketplace.conf.datetime.DateFormatMatcher.hasDateFormat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -312,5 +313,191 @@ class CollectionsSearchControllerITCase extends CollectionControllerTest {
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnRecommendedFlagInSearchResults() throws Exception {
+
+        //given - a public collection, recommended after creation
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Recommendable collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        recommendCollection(createdCollection.getId(), true, MODERATOR_JWT);
+
+        // and - the indexed document itself carries both flags, updated by the
+        // recommend endpoint without any reindex
+        SolrDocument document = solrClient.getById(
+                "marketplace-collections", createdCollection.getId().toString());
+        assertEquals(true, document.getFieldValue("recommended"));
+        assertEquals(true, document.getFieldValue("visible"));
+
+        //when / then - the search returns the flags
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Recommendable")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections", Matchers.hasSize(1)))
+                .andExpect(jsonPath("collections[0].id", is(createdCollection.getId().intValue())))
+                .andExpect(jsonPath("collections[0].recommended", is(true)))
+                .andExpect(jsonPath("collections[0].visible", is(true)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnFalseRecommendedFlagForNonRecommendedCollection() throws Exception {
+
+        //given - a public collection that is never recommended (indexed on creation)
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Unrecommended collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when / then - the search reports the flag as false, the collection as visible
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Unrecommended")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections", Matchers.hasSize(1)))
+                .andExpect(jsonPath("collections[0].id", is(createdCollection.getId().intValue())))
+                .andExpect(jsonPath("collections[0].recommended", is(false)))
+                .andExpect(jsonPath("collections[0].visible", is(true)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldFilterOnlyRecommendedCollectionsInSearch() throws Exception {
+
+        //given - a recommended and a non-recommended public collection sharing a search token
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Filterable recommended collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto recommendedCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionCreationDto secondCollection = new CollectionCreationDto();
+        secondCollection.setTitle("Filterable plain collection");
+        secondCollection.setDescription("Simple collection description");
+        secondCollection.setVisible(true);
+
+        CollectionDto plainCollection = createCollection(secondCollection, CONTRIBUTOR_JWT);
+
+        recommendCollection(recommendedCollection.getId(), true, MODERATOR_JWT);
+
+        //when / then - without the filter both collections are returned
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Filterable")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..title", Matchers.hasItems(
+                        is("Filterable recommended collection"), is("Filterable plain collection"))));
+
+        // and - recommended=true leaves only the recommended one
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Filterable")
+                        .param("recommended", "true")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..title", Matchers.hasItem(is("Filterable recommended collection"))))
+                .andExpect(jsonPath("$..title", Matchers.not(Matchers.hasItem(is("Filterable plain collection")))));
+
+        //cleanup
+        removeCollection(recommendedCollection.getId(), CONTRIBUTOR_JWT);
+        removeCollection(plainCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnAllCollectionsWhenRecommendedFlagIsFalse() throws Exception {
+
+        //given - a recommended and a non-recommended public collection sharing a search token
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Includable recommended collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto recommendedCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        CollectionCreationDto secondCollection = new CollectionCreationDto();
+        secondCollection.setTitle("Includable plain collection");
+        secondCollection.setDescription("Simple collection description");
+        secondCollection.setVisible(true);
+
+        CollectionDto plainCollection = createCollection(secondCollection, CONTRIBUTOR_JWT);
+
+        recommendCollection(recommendedCollection.getId(), true, MODERATOR_JWT);
+
+        //when / then - recommended=false must not restrict the results: both
+        // collections come back, with their flags
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Includable")
+                        .param("recommended", "false")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..title", Matchers.hasItems(
+                        is("Includable recommended collection"), is("Includable plain collection"))))
+                .andExpect(jsonPath("$..recommended", Matchers.hasItems(is(true), is(false))));
+
+        //cleanup
+        removeCollection(recommendedCollection.getId(), CONTRIBUTOR_JWT);
+        removeCollection(plainCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldUpdateSearchIndexWhenRecommendedFlagIsFlipped() throws Exception {
+
+        //given - a public collection that is not recommended
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Flaggable collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when - the collection is recommended
+        recommendCollection(createdCollection.getId(), true, MODERATOR_JWT);
+
+        //then - the search reflects the flag without any reindex
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Flaggable")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections", Matchers.hasSize(1)))
+                .andExpect(jsonPath("collections[0].recommended", is(true)));
+
+        //when - the flag is removed again
+        recommendCollection(createdCollection.getId(), false, MODERATOR_JWT);
+
+        //then - the search reflects that too, as does the indexed document
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Flaggable")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections", Matchers.hasSize(1)))
+                .andExpect(jsonPath("collections[0].recommended", is(false)));
+
+        SolrDocument document = solrClient.getById(
+                "marketplace-collections", createdCollection.getId().toString());
+        assertEquals(false, document.getFieldValue("recommended"));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    private void recommendCollection(Long collectionId, boolean recommended, String jwt) throws Exception {
+        mvc.perform(put("/api/collections/{id}/recommended", collectionId)
+                        .content("{\"recommended\": " + recommended + "}")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", jwt))
+                .andExpect(status().isOk());
     }
 }

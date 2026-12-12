@@ -22,6 +22,7 @@ public class IndexCollection {
     public static final String TITLE_FIELD = "title";
     public static final String DESCRIPTION_FIELD = "description";
     public static final String VISIBLE_FIELD = "visible";
+    public static final String RECOMMENDED_FIELD = "recommended";
     public static final String ITEMS_COUNT_FIELD = "items_count";
     public static final String CREATED_AT_FIELD = "created_at";
     public static final String UPDATED_AT_FIELD = "updated_at";
@@ -36,7 +37,9 @@ public class IndexCollection {
     @Field(DESCRIPTION_FIELD)
     private String description;
     @Field(VISIBLE_FIELD)
-    private String visible;
+    private boolean visible;
+    @Field(RECOMMENDED_FIELD)
+    private boolean recommended;
     @Field(ITEMS_COUNT_FIELD)
     private int itemsCount;
     @Field(CREATED_AT_FIELD)

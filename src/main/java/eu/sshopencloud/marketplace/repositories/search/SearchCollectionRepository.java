@@ -24,6 +24,8 @@ public class SearchCollectionRepository {
             IndexCollection.ID_FIELD,
             IndexCollection.TITLE_FIELD,
             IndexCollection.DESCRIPTION_FIELD,
+            IndexCollection.VISIBLE_FIELD,
+            IndexCollection.RECOMMENDED_FIELD,
             IndexCollection.ITEMS_COUNT_FIELD,
             IndexCollection.CREATED_AT_FIELD,
             IndexCollection.UPDATED_AT_FIELD,
@@ -31,19 +33,26 @@ public class SearchCollectionRepository {
 
     private final SolrClient solrClient;
 
-    public QueryResponse findByQuery(SearchQueryCriteria queryCriteria, Pageable pageable) {
+    public QueryResponse findByQuery(SearchQueryCriteria queryCriteria, Pageable pageable, Boolean recommended) {
 
         SolrQuery solrQuery = new SolrQuery(queryCriteria.getQueryCriteria());
         SEARCH_COLLECTION_RESPONSE_FIELDS.forEach(solrQuery::addField);
         solrQuery.setRows(pageable.getPageSize());
         solrQuery.setStart((pageable.getPageNumber()) * pageable.getPageSize());
         solrQuery.addFilterQuery(createVisibilityFilter());
+        if (Boolean.TRUE.equals(recommended)) {
+            solrQuery.addFilterQuery(createRecommendedFilter(recommended));
+        }
 
         try {
             return solrClient.query(IndexCollection.COLLECTION_NAME, solrQuery, SolrRequest.METHOD.POST);
         } catch (SolrServerException | IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private String createRecommendedFilter(boolean recommended) {
+        return IndexCollection.RECOMMENDED_FIELD + ":" + recommended;
     }
 
     private String createVisibilityFilter() {

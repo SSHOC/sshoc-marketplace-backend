@@ -20,7 +20,8 @@ public class SearchCollection {
     private Long id;
     private String title;
     private String description;
-    private String visible;
+    private boolean visible;
+    private boolean recommended;
     private int itemsCount;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = ApiDateTimeFormatter.outputDateTimePattern)

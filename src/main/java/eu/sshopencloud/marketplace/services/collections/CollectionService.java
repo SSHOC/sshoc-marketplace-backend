@@ -358,6 +358,11 @@ public class CollectionService {
 
         collection.setRecommended(dto.getRecommended());
 
+        // update the collection's index document so search results reflect the
+        // new flag immediately - indexCollection also removes the document when
+        // the collection is not visible (e.g. clearing the flag on a private collection)
+        indexCollectionService.indexCollection(collection);
+
         return new CollectionRecommendedDto(collection.isRecommended());
     }
 

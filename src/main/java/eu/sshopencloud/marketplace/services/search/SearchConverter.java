@@ -83,6 +83,8 @@ public class SearchConverter {
                 .createdAt(indexCollection.getCreatedAt())
                 .updatedAt(indexCollection.getUpdatedAt())
                 .itemsCount(indexCollection.getItemsCount())
+                .visible(indexCollection.isVisible())
+                .recommended(indexCollection.isRecommended())
                 .build();
     }
 

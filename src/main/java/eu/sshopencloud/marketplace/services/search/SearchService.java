@@ -351,13 +351,13 @@ public class SearchService {
         return result;
     }
 
-    public PaginatedSearchCollection searchCollections(String q, boolean advanced, PageCoords pageCoords) {
+    public PaginatedSearchCollection searchCollections(String q, boolean advanced, boolean recommended, PageCoords pageCoords) {
 
         Pageable pageable = PageRequest.of(pageCoords.getPage() - 1, pageCoords.getPerpage());// SOLR counts from page 0
 
         SearchQueryCriteria queryCriteria = new CollectionSearchQueryPhrase(q, advanced);
 
-        QueryResponse facetPage = searchCollectionRepository.findByQuery(queryCriteria, pageable);
+        QueryResponse facetPage = searchCollectionRepository.findByQuery(queryCriteria, pageable, recommended);
 
         return PaginatedSearchCollection.builder()
                 .q(q)
