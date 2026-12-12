@@ -15,6 +15,8 @@ import eu.sshopencloud.marketplace.model.search.IndexCollection;
 import eu.sshopencloud.marketplace.util.MediaTestUploadUtils;
 import eu.sshopencloud.marketplace.dto.items.ItemMediaCore;
 import eu.sshopencloud.marketplace.dto.items.MediaDetailsId;
+import eu.sshopencloud.marketplace.dto.tools.ToolCore;
+import eu.sshopencloud.marketplace.dto.tools.ToolDto;
 import eu.sshopencloud.marketplace.dto.vocabularies.ConceptId;
 import eu.sshopencloud.marketplace.dto.vocabularies.VocabularyId;
 import eu.sshopencloud.marketplace.model.collections.Collection;
@@ -2080,5 +2082,68 @@ class CollectionControllerITCase extends CollectionControllerTest {
 
         //cleanup
         removeCollection(createdCollection.getId(), MODERATOR_JWT);
+    }
+
+    @Test
+    void shouldReturnCurrentItemVersionInCollectionItems() throws Exception {
+
+        //given - a tool that is added to a new collection
+        ToolCore tool = new ToolCore();
+        tool.setLabel("Collection item original title");
+        tool.setDescription("Original item description");
+
+        String toolPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(tool);
+
+        String toolResponse = mvc.perform(post("/api/tools-services")
+                        .content(toolPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String toolPersistentId = TestJsonMapper.serializingObjectMapper()
+                .readValue(toolResponse, ToolDto.class).getPersistentId();
+
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Collection with renamed item");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+        collection.setContainedItems(List.of(toolPersistentId));
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        // and - the collection initially shows the item's original data
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collectionItems.items[0].persistentId", is(toolPersistentId)))
+                .andExpect(jsonPath("collectionItems.items[0].title", is("Collection item original title")))
+                .andExpect(jsonPath("collectionItems.items[0].description", is("Original item description")));
+
+        //when - the tool is renamed, creating a new version
+        tool.setLabel("Collection item renamed title");
+        tool.setDescription("Renamed item description");
+        tool.setProperties(List.of());
+
+        String renamedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(tool);
+
+        mvc.perform(put("/api/tools-services/{id}", toolPersistentId)
+                        .content(renamedPayload)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("label", is("Collection item renamed title")));
+
+        //then - the collection must show the current version's data, not the
+        // version that was current when the item was added
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collectionItems.items[0].persistentId", is(toolPersistentId)))
+                .andExpect(jsonPath("collectionItems.items[0].title", is("Collection item renamed title")))
+                .andExpect(jsonPath("collectionItems.items[0].description", is("Renamed item description")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
     }
 }

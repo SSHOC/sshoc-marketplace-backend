@@ -7,6 +7,8 @@ import eu.sshopencloud.marketplace.mappers.actors.ActorRoleMapper;
 import eu.sshopencloud.marketplace.mappers.vocabularies.ConceptBasicMapper;
 import eu.sshopencloud.marketplace.model.collections.Collection;
 import eu.sshopencloud.marketplace.model.collections.CollectionItem;
+import eu.sshopencloud.marketplace.model.items.Item;
+import eu.sshopencloud.marketplace.model.items.VersionedItem;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -68,14 +70,29 @@ public class CollectionMapper {
             collectionItemDto.setPersistentId(collectionItem.getItem().getPersistentId());
             collectionItemDto.setComment(collectionItem.getComment());
             collectionItemDto.setSuggested(collectionItem.isSuggested());
-            collectionItemDto.setTitle(collectionItem.getItem().getLabel());
-            collectionItemDto.setDescription(collectionItem.getItem().getDescription());
-            collectionItemDto.setType(collectionItem.getItem().getCategory().getLabel());
-            collectionItemDto.setCategory(collectionItem.getItem().getCategory().getValue());
+
+            // the collection item stores the item version that was current when
+            // the item was added, but the frontend links items by persistentId,
+            // which opens the current version - so the display fields must come
+            // from the current version, not the stored one
+            Item currentItem = resolveCurrentVersion(collectionItem.getItem());
+            collectionItemDto.setTitle(currentItem.getLabel());
+            collectionItemDto.setDescription(currentItem.getDescription());
+            collectionItemDto.setType(currentItem.getCategory().getLabel());
+            collectionItemDto.setCategory(currentItem.getCategory().getValue());
             collectionItemDtos.add(collectionItemDto);
         });
 
         return collectionItemDtos;
+    }
+
+    private Item resolveCurrentVersion(Item item) {
+        VersionedItem versionedItem = item.getVersionedItem();
+        if (versionedItem == null || versionedItem.getCurrentVersion() == null) {
+            // fall back to the version stored on the collection item
+            return item;
+        }
+        return versionedItem.getCurrentVersion();
     }
 
     private CollectionThumbnailDto mapCollectionThumbnail(Collection collection) {
