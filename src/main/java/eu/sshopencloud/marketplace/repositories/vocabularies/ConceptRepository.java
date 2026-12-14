@@ -6,8 +6,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,4 +26,11 @@ public interface ConceptRepository extends JpaRepository<Concept, ConceptId> {
 
     @Query("SELECT COALESCE(MAX(c.ord), 0) FROM Concept c WHERE c.vocabulary.code = :vocabularyCode")
     int findMaxOrdByVocabularyCode(String vocabularyCode);
+
+    @Query("""
+       select distinct c
+       from Property p inner join p.concept c
+       where p.type.code in :typeCodes
+       """)
+    Page<Concept> findConceptsByTypeCodes(@Param("typeCodes") Collection<String> typeCodes, Pageable pageable);
 }

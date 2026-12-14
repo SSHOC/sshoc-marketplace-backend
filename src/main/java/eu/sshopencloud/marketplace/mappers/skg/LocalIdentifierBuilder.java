@@ -3,6 +3,7 @@ package eu.sshopencloud.marketplace.mappers.skg;
 import eu.sshopencloud.marketplace.conf.SkgConfiguration;
 import eu.sshopencloud.marketplace.dto.PaginatedResult;
 import eu.sshopencloud.marketplace.model.skg.EntityType;
+import eu.sshopencloud.marketplace.model.vocabularies.Concept;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
@@ -43,6 +44,10 @@ public class LocalIdentifierBuilder {
         return skgConfiguration.getApiBaseUri() + "/actors/" + id;
     }
 
+    public String buildIdForTopic(Concept concept){
+        return skgConfiguration.getApiBaseUri() + "/vocabularies/" + concept.getVocabulary().getCode() + "/concepts/" + concept.getCode();
+    }
+
     public String buildForPrevPage(Page<?> paginatedResult, EntityType entityType){
         return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber()) + "&page_size=" + paginatedResult.getSize();
     }
@@ -66,6 +71,7 @@ public class LocalIdentifierBuilder {
     private String objectType(EntityType entityType){
         if(entityType == EntityType.PERSON) return "persons";
         if(entityType == EntityType.PRODUCT) return "products";
+        if(entityType == EntityType.TOPIC) return "topics";
         return "null";
     }
 }

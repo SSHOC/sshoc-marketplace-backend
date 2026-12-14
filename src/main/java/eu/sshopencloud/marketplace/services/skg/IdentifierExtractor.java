@@ -10,6 +10,9 @@ public final class IdentifierExtractor {
     private static final Pattern URL_LAST_SEGMENT =
             Pattern.compile("https?://[^/]+/(?:.*/)?([^/?#]+)");
 
+    private static final Pattern CONCEPT_PATTERN =
+            Pattern.compile("/vocabularies/([^/]+)/concepts/([^/?#]+)");
+
     private IdentifierExtractor() {
     }
 
@@ -43,5 +46,32 @@ public final class IdentifierExtractor {
         }
 
         throw new IllegalArgumentException("Cannot extract identifier from: " + input);
+    }
+
+    /**
+     * Record containing {@link eu.sshopencloud.marketplace.model.vocabularies.Concept} identifier
+     * @param vocabulary
+     * @param code
+     */
+    public record ConceptId(String vocabulary, String code) {}
+
+    /**
+     * Extracts identifier of the concept from URL like the following:
+     * <a href="https://marketplace-api.sshopencloud.eu/vocabularies/tadirah-activity/concepts/7">https://marketplace-api.sshopencloud.eu/vocabularies/tadirah-activity/concepts/7</a>
+     *
+     * @param input url that will be parsed
+     * @return instance of {@link ConceptId} record containing code and vocabulary for given {@link eu.sshopencloud.marketplace.model.vocabularies.Concept}
+     */
+    public static ConceptId extractConceptId(String input) {
+        if (input == null) {
+            throw new IllegalArgumentException("URL must not be null");
+        }
+
+        Matcher matcher = CONCEPT_PATTERN.matcher(input);
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("Unexpected URL format: " + input);
+        }
+        return new ConceptId(matcher.group(1), matcher.group(2));
+
     }
 }

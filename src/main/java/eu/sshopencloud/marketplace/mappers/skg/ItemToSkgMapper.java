@@ -7,7 +7,6 @@ import eu.sshopencloud.marketplace.dto.actors.PaginatedActors;
 import eu.sshopencloud.marketplace.dto.datasets.DatasetDto;
 import eu.sshopencloud.marketplace.dto.items.ItemDto;
 import eu.sshopencloud.marketplace.dto.publications.PublicationDto;
-import eu.sshopencloud.marketplace.dto.tools.PaginatedTools;
 import eu.sshopencloud.marketplace.dto.tools.ToolDto;
 import eu.sshopencloud.marketplace.model.items.Item;
 import eu.sshopencloud.marketplace.model.skg.*;
@@ -15,13 +14,11 @@ import eu.sshopencloud.marketplace.model.skg.meta.Meta;
 import eu.sshopencloud.marketplace.model.skg.meta.PageInfo;
 import eu.sshopencloud.marketplace.model.skg.meta.PartOf;
 import eu.sshopencloud.marketplace.model.tools.Tool;
+import eu.sshopencloud.marketplace.model.vocabularies.Concept;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 public class ItemToSkgMapper {
@@ -57,6 +54,19 @@ public class ItemToSkgMapper {
         return doc;
     }
 
+    public JsonLdDocument toSkg(Concept concept) {
+        JsonLdDocument doc = new JsonLdDocument(skgConfiguration.getBaseUri());
+
+            doc.addEntity(
+                    Topic.builder()
+                            .entityType(EntityType.TOPIC.toString())
+                            .localIdentifier(localIdentifierBuilder.buildIdForTopic(concept))
+                            .identifiers(generateTopicIdentifiers(concept))
+                            .labels(generateTopicLabels(concept))
+                            .build());
+        return doc;
+    }
+
     public JsonLdDocument toSkg(Page<Tool> tools) {
         JsonLdDocument doc = new JsonLdDocument(skgConfiguration.getBaseUri());
 
@@ -71,42 +81,49 @@ public class ItemToSkgMapper {
         mapMetaPart(actors, doc);
         mapGraph(actors, doc);
         return doc;
-
     }
 
-    private void mapMetaPart(PaginatedTools tools, JsonLdDocument doc) {
+    public JsonLdDocument toSkgTopics(Page<Concept> topics) {
+        JsonLdDocument doc = new JsonLdDocument(skgConfiguration.getBaseUri());
+
+        mapMetaPartForTopics(topics, doc);
+        mapGraphForTopics(topics, doc);
+        return doc;
+    }
+
+    private void mapMetaPartForTopics(Page<Concept> concepts, JsonLdDocument doc) {
 
         Meta.MetaBuilder builder = Meta.builder();
 
-        if (tools.getPage() != 1) {
+        if (concepts.getNumber() > 0) {
             builder.prevPage(PageInfo.builder()
                     .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                    .localIdentifier(localIdentifierBuilder.buildForPrevPage(tools, EntityType.PRODUCT)).build());
+                    .localIdentifier(localIdentifierBuilder.buildForPrevPage(concepts, EntityType.TOPIC)).build());
         }
 
-        if (tools.getPage() <= tools.getPages()) {
+        if (concepts.getNumber() + 1 < concepts.getTotalPages()) {
             builder.nextPage(PageInfo.builder()
                     .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                    .localIdentifier(localIdentifierBuilder.buildForNextPage(tools, EntityType.PRODUCT)).build());
+                    .localIdentifier(localIdentifierBuilder.buildForNextPage(concepts, EntityType.TOPIC)).build());
         }
 
-        builder.localIdentifier(localIdentifierBuilder.buildForCurrentPage(tools, EntityType.PRODUCT))
+        builder.localIdentifier(localIdentifierBuilder.buildForCurrentPage(concepts, EntityType.TOPIC))
                 .entityType(EntityType.SEARCH_RESULT_PAGE.toString());
 
         builder.partOf(PartOf.builder()
-                        .entityType(EntityType.SEARCH_RESULT.toString())
-                        .localIdentifier(skgConfiguration.getApiBaseUri() + "/products")
-                        .totalItems(tools.getHits())
-                        .firstPage(
-                            PageInfo.builder()
+                .entityType(EntityType.SEARCH_RESULT.toString())
+                .localIdentifier(skgConfiguration.getApiBaseUri() + "/topics")
+                .totalItems(concepts.getTotalElements())
+                .firstPage(
+                        PageInfo.builder()
                                 .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                                .localIdentifier(localIdentifierBuilder.buildForFirstPage(tools, EntityType.PRODUCT))
-                            .build())
-                        .lastPage(
-                            PageInfo.builder()
+                                .localIdentifier(localIdentifierBuilder.buildForFirstPage(concepts, EntityType.TOPIC))
+                                .build())
+                .lastPage(
+                        PageInfo.builder()
                                 .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                                .localIdentifier(localIdentifierBuilder.buildForLastPage(tools, EntityType.PRODUCT))
-                            .build())
+                                .localIdentifier(localIdentifierBuilder.buildForLastPage(concepts, EntityType.TOPIC))
+                                .build())
                 .build());
 
         doc.addMetaPart(builder.build());
@@ -151,7 +168,7 @@ public class ItemToSkgMapper {
     }
 
     private void mapMetaPart(PaginatedActors paginatedActors, JsonLdDocument doc) {
-        mapMetaPart(paginatedActors,doc, EntityType.PERSON);
+        mapMetaPart(paginatedActors, doc, EntityType.PERSON);
     }
 
     private void mapMetaPart(PaginatedResult<?> paginatedResult, JsonLdDocument doc, EntityType entityType) {
@@ -192,21 +209,16 @@ public class ItemToSkgMapper {
         doc.addMetaPart(builder.build());
     }
 
-    private void mapGraph(PaginatedTools tools, JsonLdDocument doc) {
-        for (ItemDto item : tools.getTools()) {
+    private void mapGraphForTopics(Page<Concept> topics, JsonLdDocument doc) {
+
+        for (Concept topic : topics.getContent()) {
             doc.addEntity(
-                    ResearchProduct.builder()
-                            .localIdentifier(generateIdentifier(item))
-                            .productType(generateProductType(item))
-                            .entityType(EntityType.PRODUCT.toString())
-                            .titles(Map.of("none", List.of(item.getLabel())))
-                            .abstracts(Map.of("none", List.of(item.getDescription())))
-                            .contributions(generateContributions(item))
-                            .relatedProducts(generateRelatedProducts(item))
-                            .identifiers(generateIdentifiers(item))
-                            .manifestations(List.of(Map.of("dates", Map.of("modified", item.getLastInfoUpdate().toString()))))
-                            .build()
-            );
+                    Topic.builder()
+                            .entityType(EntityType.TOPIC.toString())
+                            .localIdentifier(localIdentifierBuilder.buildIdForTopic(topic))
+                            .identifiers(generateTopicIdentifiers(topic))
+                            .labels(generateTopicLabels(topic))
+                            .build());
         }
     }
 
@@ -247,6 +259,17 @@ public class ItemToSkgMapper {
                             .build()
             );
         }
+    }
+
+    private Map<String, String> generateTopicLabels(Concept concept) {
+        return new HashMap<>(concept.getLabels());
+    }
+
+    private List<TopicIdentifier> generateTopicIdentifiers(Concept concept) {
+        TopicIdentifier topicIdentifier = new TopicIdentifier();
+        topicIdentifier.setScheme("url");
+        topicIdentifier.setValue(concept.getUri());
+        return List.of(topicIdentifier);
     }
 
     private List<AgentAffiliations> generateActorAffiliations(ActorDto actor) {
