@@ -3,6 +3,7 @@ package eu.sshopencloud.marketplace.controllers.collections;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.sshopencloud.marketplace.conf.TestJsonMapper;
 import eu.sshopencloud.marketplace.conf.auth.LogInTestClient;
+import eu.sshopencloud.marketplace.conf.datetime.ApiDateTimeFormatter;
 import eu.sshopencloud.marketplace.dto.collections.CollectionCreationDto;
 import eu.sshopencloud.marketplace.dto.collections.CollectionDto;
 import eu.sshopencloud.marketplace.dto.collections.CollectionRecommendedDto;
@@ -47,11 +48,13 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
+import static eu.sshopencloud.marketplace.conf.datetime.DateFormatMatcher.hasDateFormat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 
 @SpringBootTest
 @DirtiesContext
@@ -2145,5 +2148,66 @@ class CollectionControllerITCase extends CollectionControllerTest {
 
         //cleanup
         removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldReturnSuggestedByAndSuggestedAtForSuggestedCollectionItems() throws Exception {
+
+        //given - two tools and a collection owned by the contributor containing the first one
+        String firstToolPersistentId = createTool("Suggestion test original item");
+        String secondToolPersistentId = createTool("Suggestion test suggested item");
+
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Collection with suggestions");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+        collection.setContainedItems(List.of(firstToolPersistentId));
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when - a moderator suggests the second tool on the collection
+        CollectionSuggestionCreationDto suggestion = new CollectionSuggestionCreationDto();
+        suggestion.setItemPersistentId(secondToolPersistentId);
+        suggestion.setComment("Please add this too");
+
+        mvc.perform(post("/api/collections/{collectionId}/suggestions", createdCollection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(suggestion))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", MODERATOR_JWT))
+                .andExpect(status().isOk());
+
+        //then - the owner sees who suggested the item and when, in the standard
+        // date format, while the regularly added item carries neither field
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andDo(print())
+                .andExpect(jsonPath("collectionItems.items[0].persistentId", is(firstToolPersistentId)))
+                .andExpect(jsonPath("collectionItems.items[0].suggestedBy").doesNotExist())
+                .andExpect(jsonPath("collectionItems.items[0].suggestedAt").doesNotExist())
+                .andExpect(jsonPath("collectionItems.items[1].persistentId", is(secondToolPersistentId)))
+                .andExpect(jsonPath("collectionItems.items[1].suggested", is(true)))
+                .andExpect(jsonPath("collectionItems.items[1].comment", is("Please add this too")))
+                .andExpect(jsonPath("collectionItems.items[1].suggestedBy.username", is("Moderator")))
+                .andExpect(jsonPath("collectionItems.items[1].suggestedAt", hasDateFormat(ApiDateTimeFormatter.outputDateTimePattern)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    private String createTool(String label) throws Exception {
+        ToolCore tool = new ToolCore();
+        tool.setLabel(label);
+        tool.setDescription("Simple tool description");
+
+        String response = mvc.perform(post("/api/tools-services")
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(tool))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", ADMINISTRATOR_JWT))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        return TestJsonMapper.serializingObjectMapper().readValue(response, ToolDto.class).getPersistentId();
     }
 }

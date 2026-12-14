@@ -278,6 +278,8 @@ public class CollectionService {
             collectionItem.setCollection(collection);
             collectionItem.setItem(versionedItem.getCurrentVersion());
             collectionItem.setComment(suggestionCreationDto.getComment());
+            collectionItem.setSuggestedBy(LoggedInUserHolder.getLoggedInUser());
+            collectionItem.setSuggestedAt(ZonedDateTime.now());
             collection.getCollectionItems().add(collectionItem);
 
             MessageDto messageDto = new MessageDto();
