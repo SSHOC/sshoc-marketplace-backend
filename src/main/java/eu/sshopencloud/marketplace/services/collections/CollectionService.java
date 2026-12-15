@@ -262,6 +262,9 @@ public class CollectionService {
             } else if (!versionedItemRepository.existsById(suggestionCreationDto.getItemPersistentId())) {
                 errors.rejectValue("itemPersistentId", "field.invalid",
                         String.format("item with persistentId %s does not exist", suggestionCreationDto.getItemPersistentId()));
+            } else if (collection.getCollectionItems().stream()
+                    .anyMatch(item -> item.getItem().getPersistentId().equals(suggestionCreationDto.getItemPersistentId()))) {
+                errors.rejectValue("itemPersistentId", "field.invalid", "the item is already in the collection");
             }
 
             if (errors.hasErrors()) {
@@ -291,26 +294,35 @@ public class CollectionService {
         }
     }
 
-    public void changeCollectionSuggestionStatus(long collectionId, long suggestionId,  CollectionSuggestionStatusActionDto collectionSuggestionStatusActionDto) {
+    public void changeCollectionSuggestionStatus(long collectionId, long suggestionId, CollectionSuggestionStatusActionDto collectionSuggestionStatusActionDto) {
         Collection collection =
                 collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
 
-        if (isCollectionSuggestionStatusPossibleToChange(collection)) {
-            CollectionSuggestionStatusActionDto.ACTION action = collectionSuggestionStatusActionDto.getAction();
+        if (!isCollectionSuggestionStatusPossibleToChange(collection)) {
+            throw new AccessDeniedException("Access denied");
+        }
 
-            if (action == CollectionSuggestionStatusActionDto.ACTION.APPROVE) {
-                collection.getCollectionItems().stream()
-                        .filter(item -> item.getId().equals(suggestionId))
-                        .findFirst()
-                        .ifPresent(item -> {
-                            item.setSuggested(false);
-                            item.setComment(null);
-                        });
-            }
+        CollectionItem collectionItem = collection.getCollectionItems().stream()
+                .filter(item -> item.getId().equals(suggestionId))
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException(String.format("Collection item with id %s not found in collection %s", suggestionId, collectionId)));
 
-            if (action == CollectionSuggestionStatusActionDto.ACTION.REJECT) {
-                collection.getCollectionItems().removeIf(item -> item.getId().equals(suggestionId));
-            }
+        if (!collectionItem.isSuggested()) {
+            // the id refers to an approved item of the collection, not a pending suggestion
+            BeanPropertyBindingResult errors = new BeanPropertyBindingResult(collectionSuggestionStatusActionDto, "CollectionSuggestionStatus");
+            errors.rejectValue("action", "field.invalid", "the collection item with the given id is not a pending suggestion");
+            throw new ValidationException(errors);
+        }
+
+        CollectionSuggestionStatusActionDto.ACTION action = collectionSuggestionStatusActionDto.getAction();
+
+        if (action == CollectionSuggestionStatusActionDto.ACTION.APPROVE) {
+            collectionItem.setSuggested(false);
+            collectionItem.setComment(null);
+        }
+
+        if (action == CollectionSuggestionStatusActionDto.ACTION.REJECT) {
+            collection.getCollectionItems().remove(collectionItem);
         }
     }
 
@@ -389,12 +401,13 @@ public class CollectionService {
     }
 
     private boolean isCollectionSuggestionStatusPossibleToChange(Collection collection) {
-        if(collection.getOwner().equals(LoggedInUserHolder.getLoggedInUser())) {
-            return true;
-        }else{
-            log.debug("It is not possible to change suggestion status for collection: {}", collection);
-            return false;
-        }
+        User user = LoggedInUserHolder.getLoggedInUser();
+
+        if (user == null) return false;
+
+        if (collection.getOwner().equals(user)) return true;
+
+        return user.isModerator();
     }
 
     public boolean isContributorOfCollection(Long actorId) {
