@@ -5,7 +5,9 @@ import eu.sshopencloud.marketplace.conf.datetime.SolrDateTimeFormatter;
 import eu.sshopencloud.marketplace.dto.search.*;
 import eu.sshopencloud.marketplace.dto.vocabularies.PropertyTypeId;
 import eu.sshopencloud.marketplace.dto.vocabularies.VocabularyId;
+import eu.sshopencloud.marketplace.mappers.auth.UserMapper;
 import eu.sshopencloud.marketplace.mappers.items.ItemCategoryConverter;
+import eu.sshopencloud.marketplace.model.auth.User;
 import eu.sshopencloud.marketplace.model.items.ItemCategory;
 import eu.sshopencloud.marketplace.model.items.ItemStatus;
 import eu.sshopencloud.marketplace.model.search.IndexActor;
@@ -75,7 +77,7 @@ public class SearchConverter {
 
     }
 
-    public SearchCollection convertIndexCollection(IndexCollection indexCollection) {
+    public SearchCollection convertIndexCollection(IndexCollection indexCollection, Map<String, User> owners) {
         return SearchCollection.builder()
                 .id(Long.valueOf(indexCollection.getId()))
                 .title(indexCollection.getTitle())
@@ -85,6 +87,7 @@ public class SearchConverter {
                 .itemsCount(indexCollection.getItemsCount())
                 .visible(indexCollection.isVisible())
                 .recommended(indexCollection.isRecommended())
+                .owner(UserMapper.INSTANCE.toPublicUserDto(owners.get(indexCollection.getOwnerName())))
                 .build();
     }
 

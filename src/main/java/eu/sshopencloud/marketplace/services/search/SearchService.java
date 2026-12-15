@@ -16,6 +16,7 @@ import eu.sshopencloud.marketplace.model.search.IndexCollection;
 import eu.sshopencloud.marketplace.model.search.IndexConcept;
 import eu.sshopencloud.marketplace.model.search.IndexItem;
 import eu.sshopencloud.marketplace.model.vocabularies.PropertyType;
+import eu.sshopencloud.marketplace.repositories.auth.UserRepository;
 import eu.sshopencloud.marketplace.repositories.search.SearchActorRepository;
 import eu.sshopencloud.marketplace.repositories.search.SearchCollectionRepository;
 import eu.sshopencloud.marketplace.repositories.search.SearchConceptRepository;
@@ -57,6 +58,7 @@ public class SearchService {
     private final PropertyTypeService propertyTypeService;
     private final SearchActorRepository searchActorRepository;
     private final SearchCollectionRepository searchCollectionRepository;
+    private final UserRepository userRepository;
     private final ActorService actorService;
     private final SourceService sourceService;
 
@@ -359,15 +361,31 @@ public class SearchService {
 
         QueryResponse facetPage = searchCollectionRepository.findByQuery(queryCriteria, pageable, recommended);
 
+        List<IndexCollection> indexCollections = facetPage.getBeans(IndexCollection.class);
+        Map<String, User> owners = loadCollectionOwners(indexCollections);
+
         return PaginatedSearchCollection.builder()
                 .q(q)
-                .collections(facetPage.getBeans(IndexCollection.class).stream().map(SearchConverter::convertIndexCollection).toList())
+                .collections(indexCollections.stream()
+                        .map(indexCollection -> SearchConverter.convertIndexCollection(indexCollection, owners)).toList())
                 .hits(facetPage.getResults().getNumFound()).count(facetPage.getResults().size())
                 .page(pageCoords.getPage()).perpage(pageCoords.getPerpage())
                 .pages((int) Math.ceil((double)facetPage.getResults().getNumFound() / (double)pageCoords.getPerpage()))
                 .build();
     }
 
+    private Map<String, User> loadCollectionOwners(List<IndexCollection> indexCollections) {
+        List<String> usernames = indexCollections.stream()
+                .map(IndexCollection::getOwnerName)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (usernames.isEmpty()) {
+            return Map.of();
+        }
+        return userRepository.findByUsernameIn(usernames).stream()
+                .collect(Collectors.toMap(User::getUsername, u -> u));
+    }
     public SuggestedSearchPhrases autocompleteItemsSearch(String searchPhrase, ItemCategory context) {
         if (StringUtils.isBlank(searchPhrase))
             throw new IllegalArgumentException("Search phrase must not be empty nor contain only whitespace");

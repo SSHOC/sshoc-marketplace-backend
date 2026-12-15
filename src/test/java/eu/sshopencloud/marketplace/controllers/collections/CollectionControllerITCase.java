@@ -2210,4 +2210,42 @@ class CollectionControllerITCase extends CollectionControllerTest {
 
         return TestJsonMapper.serializingObjectMapper().readValue(response, ToolDto.class).getPersistentId();
     }
+
+    @Test
+    void shouldReturnOwnerInCollectionResponses() throws Exception {
+
+        //given - a collection created by the contributor
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Owned collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //then - the detail response names the owner, without account details
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("owner.username", is("Contributor")))
+                .andExpect(jsonPath("owner.id").exists())
+                .andExpect(jsonPath("owner.email").doesNotExist());
+
+        // and - so does the public list
+        mvc.perform(get("/api/collections")
+                        .param("readMode", "PUBLIC")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections[0].owner.username", is("Contributor")));
+
+        // and - the update response
+        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(collection))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("owner.username", is("Contributor")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
 }

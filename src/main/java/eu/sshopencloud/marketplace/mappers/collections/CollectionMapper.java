@@ -5,6 +5,7 @@ import eu.sshopencloud.marketplace.dto.auth.UserDto;
 import eu.sshopencloud.marketplace.dto.collections.*;
 import eu.sshopencloud.marketplace.mappers.actors.ActorMapper;
 import eu.sshopencloud.marketplace.mappers.actors.ActorRoleMapper;
+import eu.sshopencloud.marketplace.mappers.auth.UserMapper;
 import eu.sshopencloud.marketplace.mappers.vocabularies.ConceptBasicMapper;
 import eu.sshopencloud.marketplace.model.auth.User;
 import eu.sshopencloud.marketplace.model.collections.Collection;
@@ -37,6 +38,7 @@ public class CollectionMapper {
         collectionDto.setTitle(collection.getTitle());
         collectionDto.setDescription(collection.getDescription());
         collectionDto.setVisible(collection.isVisible());
+        collectionDto.setOwner(UserMapper.INSTANCE.toPublicUserDto(collection.getOwner()));
 
         collectionDto.setThumbnail(mapCollectionThumbnail(collection));
         List<CollectionItemDto> collectionItemDtos = mapCollectionItems(collection, pageCoords);
@@ -75,7 +77,7 @@ public class CollectionMapper {
             if (collectionItem.isSuggested()) {
                 // the suggester is only exposed while the suggestion is pending -
                 // once approved the item is a regular collection item
-                collectionItemDto.setSuggestedBy(toSuggestedByDto(collectionItem.getSuggestedBy()));
+                collectionItemDto.setSuggestedBy(UserMapper.INSTANCE.toPublicUserDto(collectionItem.getSuggestedBy()));
                 collectionItemDto.setSuggestedAt(collectionItem.getSuggestedAt());
             }
 
@@ -92,19 +94,6 @@ public class CollectionMapper {
         });
 
         return collectionItemDtos;
-    }
-
-    private UserDto toSuggestedByDto(User user) {
-        if (user == null) {
-            return null;
-        }
-        // deliberately only the public identity fields - email and account
-        // metadata (role, status, config) must not be exposed here
-        UserDto suggestedByDto = new UserDto();
-        suggestedByDto.setId(user.getId());
-        suggestedByDto.setUsername(user.getUsername());
-        suggestedByDto.setDisplayName(user.getDisplayName());
-        return suggestedByDto;
     }
 
     private Item resolveCurrentVersion(Item item) {

@@ -500,4 +500,28 @@ class CollectionsSearchControllerITCase extends CollectionControllerTest {
                         .header("Authorization", jwt))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void shouldReturnOwnerInCollectionSearchResults() throws Exception {
+
+        //given - a collection owned by the contributor
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Owner searchable collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //then - the search result names the owner, without account details
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Owner searchable")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections[0].owner.username", is("Contributor")))
+                .andExpect(jsonPath("collections[0].owner.id").exists())
+                .andExpect(jsonPath("collections[0].owner.email").doesNotExist());
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
 }
