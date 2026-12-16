@@ -121,4 +121,24 @@ public class CollectionController {
 
         return ResponseEntity.ok(collectionService.updateRecommendedStatus(collectionId, recommendedDto));
     }
+
+    @Operation(summary = "Add an item to the given collection")
+    @PostMapping(path = "/{collectionId}/items", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CollectionDto> addCollectionItem(
+            @PathVariable("collectionId") long collectionId,
+            @Parameter(description = "Item to add to the collection", required = true,
+                    schema = @Schema(implementation = CollectionItemCreationDto.class))
+            @RequestBody CollectionItemCreationDto collectionItemCreationDto) {
+
+        return ResponseEntity.ok(collectionService.addCollectionItem(collectionId, collectionItemCreationDto));
+    }
+
+    @Operation(summary = "Remove an item from the given collection")
+    @DeleteMapping(path = "/{collectionId}/items/{persistentId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CollectionDto> removeCollectionItem(
+            @PathVariable("collectionId") long collectionId,
+            @PathVariable("persistentId") String persistentId) {
+
+        return ResponseEntity.ok(collectionService.removeCollectionItem(collectionId, persistentId));
+    }
 }

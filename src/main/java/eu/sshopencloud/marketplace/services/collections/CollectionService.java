@@ -390,6 +390,71 @@ public class CollectionService {
         return new CollectionRecommendedDto(collection.isRecommended());
     }
 
+    public CollectionDto addCollectionItem(long collectionId, CollectionItemCreationDto collectionItemCreationDto) {
+        Collection collection =
+                collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
+
+        if (!isCollectionUpdatePossible(collection)) {
+            throw new AccessDeniedException("Access denied");
+        }
+
+        BeanPropertyBindingResult errors = new BeanPropertyBindingResult(collectionItemCreationDto, "CollectionItem");
+
+        if (StringUtils.isBlank(collectionItemCreationDto.getPersistentId())) {
+            errors.rejectValue("persistentId", "field.required", "the item persistentId must be provided");
+        } else if (!versionedItemRepository.existsById(collectionItemCreationDto.getPersistentId())) {
+            errors.rejectValue("persistentId", "field.notExist",
+                    String.format("item with persistentId %s does not exist", collectionItemCreationDto.getPersistentId()));
+        } else if (collection.getCollectionItems().stream()
+                .anyMatch(item -> item.getItem().getPersistentId().equals(collectionItemCreationDto.getPersistentId()))) {
+            errors.rejectValue("persistentId", "field.invalid", "the item is already in the collection");
+        }
+
+        if (errors.hasErrors()) {
+            throw new ValidationException(errors);
+        }
+
+        VersionedItem versionedItem = versionedItemRepository.findById(collectionItemCreationDto.getPersistentId())
+                .orElseThrow(() -> new CollectionException("Provided persistentId does not exist"));
+
+        CollectionItem collectionItem = new CollectionItem();
+        collectionItem.setCollection(collection);
+        collectionItem.setItem(versionedItem.getCurrentVersion());
+        collection.getCollectionItems().add(collectionItem);
+
+        collection.setUpdatedAt(ZonedDateTime.now());
+
+        indexCollectionService.indexCollection(collection);
+        indexItemService.reIndexItemsInCollection(collection);
+
+        return CollectionMapper.INSTANCE.toDto(collection, PageCoords.builder().page(1).perpage(20).build());
+    }
+
+    public CollectionDto removeCollectionItem(long collectionId, String persistentId) {
+        Collection collection =
+                collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
+
+        if (!isCollectionUpdatePossible(collection)) {
+            throw new AccessDeniedException("Access denied");
+        }
+
+        // only approved items can be removed here - a pending suggestion changes
+        // through the suggestion endpoints (removing one is a REJECT)
+        CollectionItem collectionItem = collection.getCollectionItems().stream()
+                .filter(item -> !item.isSuggested())
+                .filter(item -> item.getItem().getPersistentId().equals(persistentId))
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException(String.format("Item with persistentId %s not found in collection %s", persistentId, collectionId)));
+
+        collection.getCollectionItems().remove(collectionItem);
+        collection.setUpdatedAt(ZonedDateTime.now());
+
+        indexCollectionService.indexCollection(collection);
+        indexItemService.removeOldValues(List.of(collectionItem.getItem().getId()), collection.getId());
+
+        return CollectionMapper.INSTANCE.toDto(collection, PageCoords.builder().page(1).perpage(20).build());
+    }
+
     private boolean isCollectionUpdatePossible(Collection collection) {
         User user = LoggedInUserHolder.getLoggedInUser();
 

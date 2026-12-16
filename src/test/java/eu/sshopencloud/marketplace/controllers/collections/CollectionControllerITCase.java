@@ -6,6 +6,7 @@ import eu.sshopencloud.marketplace.conf.auth.LogInTestClient;
 import eu.sshopencloud.marketplace.conf.datetime.ApiDateTimeFormatter;
 import eu.sshopencloud.marketplace.dto.collections.CollectionCreationDto;
 import eu.sshopencloud.marketplace.dto.collections.CollectionDto;
+import eu.sshopencloud.marketplace.dto.collections.CollectionItemCreationDto;
 import eu.sshopencloud.marketplace.dto.collections.CollectionRecommendedDto;
 import eu.sshopencloud.marketplace.dto.collections.CollectionSuggestionCreationDto;
 import eu.sshopencloud.marketplace.dto.collections.CollectionSuggestionStatusActionDto;
@@ -51,6 +52,7 @@ import static org.hamcrest.Matchers.*;
 import static eu.sshopencloud.marketplace.conf.datetime.DateFormatMatcher.hasDateFormat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -2476,5 +2478,257 @@ class CollectionControllerITCase extends CollectionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("Authorization", CONTRIBUTOR_JWT))
                 .andExpect(status().isForbidden());
+    }
+
+    private CollectionItemCreationDto itemFor(String persistentId) {
+        CollectionItemCreationDto item = new CollectionItemCreationDto();
+        item.setPersistentId(persistentId);
+        return item;
+    }
+
+    @Test
+    void shouldAddItemToCollection() throws Exception {
+
+        //given - a collection without items and a tool that is not in it
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Item endpoints collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+        String toolPersistentId = createTool("Item endpoints added item");
+
+        //when - the owner adds the item via the dedicated endpoint
+        mvc.perform(post("/api/collections/{collectionId}/items", createdCollection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(itemFor(toolPersistentId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk());
+
+        //then - the item is in the default view and the search index counts it
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collectionItems.items", hasSize(1)))
+                .andExpect(jsonPath("collectionItems.items[0].persistentId", is(toolPersistentId)))
+                .andExpect(jsonPath("collectionItems.items[0].suggested", is(false)));
+
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Item endpoints")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections[0].itemsCount", is(1)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotAddItemAlreadyInCollection() throws Exception {
+
+        //given - a collection with an approved item and a pending suggestion
+        CollectionDto collection = createCollectionWithApprovedItemAndSuggestion(CONTRIBUTOR_JWT);
+        String approvedItemPersistentId = fetchCollection(collection.getId())
+                .getCollectionItems().getItems().get(0).getPersistentId();
+        String pendingItemPersistentId = fetchCollection(collection.getId(), CONTRIBUTOR_JWT, true)
+                .getCollectionItems().getItems().get(0).getPersistentId();
+
+        //when / then - adding an item that is already in the collection, approved
+        // or pending, is a 400
+        mvc.perform(post("/api/collections/{collectionId}/items", collection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(itemFor(approvedItemPersistentId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("errors[0].field", is("persistentId")));
+
+        mvc.perform(post("/api/collections/{collectionId}/items", collection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(itemFor(pendingItemPersistentId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("errors[0].field", is("persistentId")));
+    }
+
+    @Test
+    void shouldNotAddUnknownItemToCollection() throws Exception {
+
+        //given - a collection
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Item endpoints collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when / then - an unknown persistentId is a 400
+        mvc.perform(post("/api/collections/{collectionId}/items", createdCollection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(itemFor("does-not-exist")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("errors[0].code", is("field.notExist")));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotAllowOtherUsersToAddItemToCollection() throws Exception {
+
+        //given - a collection owned by the moderator
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Moderator owned collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, MODERATOR_JWT);
+        String toolPersistentId = createTool("Item endpoints other user item");
+
+        //when / then - a user who is neither the owner nor a moderator may not add items
+        mvc.perform(post("/api/collections/{collectionId}/items", createdCollection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(itemFor(toolPersistentId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isForbidden());
+
+        //cleanup
+        removeCollection(createdCollection.getId(), MODERATOR_JWT);
+    }
+
+    @Test
+    void shouldRemoveItemFromCollection() throws Exception {
+
+        //given - a collection with an approved item
+        String toolPersistentId = createTool("Item endpoints removable item");
+
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Item endpoints removal collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+        collection.setContainedItems(List.of(toolPersistentId));
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        //when - the owner removes the item via the dedicated endpoint
+        mvc.perform(delete("/api/collections/{collectionId}/items/{persistentId}", createdCollection.getId(), toolPersistentId)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk());
+
+        //then - the item is gone from the default view and the search index
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collectionItems.items", hasSize(0)));
+
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Item endpoints removal")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("collections[0].itemsCount", is(0)));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotRemoveItemOfAnotherCollection() throws Exception {
+
+        //given - two collections; only the first contains the item
+        String toolPersistentId = createTool("Item endpoints foreign item");
+
+        CollectionCreationDto firstCollection = new CollectionCreationDto();
+        firstCollection.setTitle("Item endpoints first collection");
+        firstCollection.setDescription("Simple collection description");
+        firstCollection.setVisible(true);
+        firstCollection.setContainedItems(List.of(toolPersistentId));
+
+        CollectionDto createdFirstCollection = createCollection(firstCollection, CONTRIBUTOR_JWT);
+
+        CollectionCreationDto secondCollection = new CollectionCreationDto();
+        secondCollection.setTitle("Item endpoints second collection");
+        secondCollection.setDescription("Simple collection description");
+        secondCollection.setVisible(true);
+
+        CollectionDto createdSecondCollection = createCollection(secondCollection, CONTRIBUTOR_JWT);
+
+        //when / then - removing the item via the second collection is a 404
+        mvc.perform(delete("/api/collections/{collectionId}/items/{persistentId}", createdSecondCollection.getId(), toolPersistentId)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isNotFound());
+
+        //cleanup
+        removeCollection(createdFirstCollection.getId(), CONTRIBUTOR_JWT);
+        removeCollection(createdSecondCollection.getId(), CONTRIBUTOR_JWT);
+    }
+
+    @Test
+    void shouldNotRemovePendingSuggestionViaItemsEndpoint() throws Exception {
+
+        //given - a collection with an approved item and a pending suggestion
+        CollectionDto collection = createCollectionWithApprovedItemAndSuggestion(CONTRIBUTOR_JWT);
+        String pendingItemPersistentId = fetchCollection(collection.getId(), CONTRIBUTOR_JWT, true)
+                .getCollectionItems().getItems().get(0).getPersistentId();
+
+        //when / then - pending suggestions change through the suggestion
+        // endpoints only: removing one via the items endpoint is a 404, and the
+        // suggestion is untouched
+        mvc.perform(delete("/api/collections/{collectionId}/items/{persistentId}", collection.getId(), pendingItemPersistentId)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isNotFound());
+
+        CollectionDto suggestionsView = fetchCollection(collection.getId(), CONTRIBUTOR_JWT, true);
+        assertEquals(1, suggestionsView.getCollectionItems().getItems().size());
+    }
+
+    @Test
+    void shouldNotAllowOtherUsersToRemoveItemFromCollection() throws Exception {
+
+        //given - a collection owned by the moderator, with an approved item
+        String toolPersistentId = createTool("Item endpoints moderator item");
+
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Item endpoints moderator owned collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+        collection.setContainedItems(List.of(toolPersistentId));
+
+        CollectionDto createdCollection = createCollection(collection, MODERATOR_JWT);
+
+        //when / then
+        mvc.perform(delete("/api/collections/{collectionId}/items/{persistentId}", createdCollection.getId(), toolPersistentId)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isForbidden());
+
+        //cleanup
+        removeCollection(createdCollection.getId(), MODERATOR_JWT);
+    }
+
+    @Test
+    void shouldPreservePendingSuggestionsOnPut() throws Exception {
+
+        //given - a collection with an approved item and a pending suggestion
+        CollectionDto collection = createCollectionWithApprovedItemAndSuggestion(CONTRIBUTOR_JWT);
+        String approvedItemPersistentId = fetchCollection(collection.getId())
+                .getCollectionItems().getItems().get(0).getPersistentId();
+
+        //when - the owner updates the title, sending the unchanged item list
+        CollectionCreationDto update = new CollectionCreationDto();
+        update.setTitle("Suggestion status test collection (renamed)");
+        update.setDescription("Simple collection description");
+        update.setVisible(true);
+        update.setContainedItems(List.of(approvedItemPersistentId));
+
+        mvc.perform(put("/api/collections/{id}", collection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(update))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk());
+
+        //then - the pending suggestion (and its comment) survived the PUT
+        CollectionDto suggestionsView = fetchCollection(collection.getId(), CONTRIBUTOR_JWT, true);
+        assertEquals(1, suggestionsView.getCollectionItems().getItems().size());
+        assertTrue(suggestionsView.getCollectionItems().getItems().get(0).isSuggested());
+        assertEquals("Please add this too", suggestionsView.getCollectionItems().getItems().get(0).getComment());
     }
 }

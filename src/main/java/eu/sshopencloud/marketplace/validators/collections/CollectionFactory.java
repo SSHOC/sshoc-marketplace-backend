@@ -110,16 +110,21 @@ public class CollectionFactory {
         //    which is valid and means "clear the collection"
         Set<String> incomingItemIds = collectionCreationDto.getContainedItems() == null ? new LinkedHashSet<>() : new LinkedHashSet<>(collectionCreationDto.getContainedItems());
 
-        // 2. Identify which items are being dropped BEFORE we clear anything
+        // 2. Identify which items are being dropped BEFORE we clear anything.
+        //    pending suggestions are created by other users and are not part of
+        //    containedItems, so a PUT must never remove them (they only change
+        //    through the suggestion endpoints)
         List<Long> itemsRemoved = collection.getCollectionItems().stream()
+                .filter(existingItem -> !existingItem.isSuggested())
                 .filter(existingItem -> !incomingItemIds.contains(existingItem.getItem().getVersionedItem().getPersistentId()))
                 .map(existingItem -> existingItem.getItem().getId())
                 .collect(Collectors.toList());
 
         if (incomingItemIds.isEmpty()) {
             // if we are being asked to create or update to a collection with no items then
-            // we can just clear the list and return the list of items that were removed
-            collection.getCollectionItems().clear();
+            // we only remove the non-suggested items - pending suggestions are created
+            // by other users and must survive a PUT
+            collection.getCollectionItems().removeIf(item -> !item.isSuggested());
             return itemsRemoved;
         }
 
@@ -184,6 +189,14 @@ public class CollectionFactory {
                 }
             }
         }
+
+        // pending suggestions are created by other users and are not part of
+        // containedItems - a PUT must leave them alone (they only change through
+        // the suggestion endpoints), so they are carried over untouched
+        collection.getCollectionItems().stream()
+                .filter(CollectionItem::isSuggested)
+                .filter(suggestion -> !incomingItemIds.contains(suggestion.getItem().getVersionedItem().getPersistentId()))
+                .forEach(orderedCollectionItems::add);
 
         // 5. Replace the contents of the collection list with the correctly
         //    ordered list, so that updates don't cause items to be reordered
