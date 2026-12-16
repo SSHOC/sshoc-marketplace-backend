@@ -32,7 +32,7 @@ public class CollectionController {
                         pageCoordsValidator.validate(page, perpage), mode));
     }
 
-        @Operation(summary = "Get single collection by its id")
+    @Operation(summary = "Get single collection by its id")
     @GetMapping(path = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CollectionDto> getCollection(
             @PathVariable("id") long id,
