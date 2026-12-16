@@ -202,8 +202,7 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/collections/*/recommended").hasAuthority(Authority.MODERATOR.name())
                 .requestMatchers(HttpMethod.POST, "/api/collections/**").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/collections/**").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/api/collections/**").authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/collections/*/suggestions/**").authenticated();
+                .requestMatchers(HttpMethod.DELETE, "/api/collections/**").authenticated();
 
         http
                 .oauth2Login(OA2LogingConfig -> {
