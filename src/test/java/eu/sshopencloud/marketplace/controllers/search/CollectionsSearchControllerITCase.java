@@ -1,6 +1,7 @@
 package eu.sshopencloud.marketplace.controllers.search;
 
 import eu.sshopencloud.marketplace.conf.auth.LogInTestClient;
+import eu.sshopencloud.marketplace.conf.datetime.ApiDateTimeFormatter;
 import eu.sshopencloud.marketplace.controllers.collections.CollectionControllerTest;
 import eu.sshopencloud.marketplace.dto.collections.CollectionCreationDto;
 import eu.sshopencloud.marketplace.dto.collections.CollectionDto;
@@ -18,6 +19,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.*;
+import static eu.sshopencloud.marketplace.conf.datetime.DateFormatMatcher.hasDateFormat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -125,6 +127,40 @@ class CollectionsSearchControllerITCase extends CollectionControllerTest {
         removeCollection(privateCollection.getId(), CONTRIBUTOR_JWT);
         removeCollection(moderatorsPrivateCollection.getId(), MODERATOR_JWT);
 
+    }
+
+    @Test
+    void shouldReturnCollectionSearchDatesInStandardApiFormat() throws Exception {
+
+        //given - a collection with a title unique enough to find via search
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Datesearchrepro collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        // the collection endpoint itself always served the standard format so these
+        // assertions should pass, but we check them anyway to be sure
+        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("createdAt", hasDateFormat(ApiDateTimeFormatter.outputDateTimePattern)))
+                .andExpect(jsonPath("updatedAt", hasDateFormat(ApiDateTimeFormatter.outputDateTimePattern)));
+
+        //when / then - the search must serve the same format. previously returned
+        // e.g. 2026-12-02T06:39:21.551+00:00 (millis + colon offset), so both
+        // assertions below failed
+        mvc.perform(get("/api/collection-search")
+                        .param("q", "Datesearchrepro")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..title", Matchers.hasItem(is("Datesearchrepro collection"))))
+                .andExpect(jsonPath("$..createdAt", Matchers.everyItem(hasDateFormat(ApiDateTimeFormatter.outputDateTimePattern))))
+                .andExpect(jsonPath("$..updatedAt", Matchers.everyItem(hasDateFormat(ApiDateTimeFormatter.outputDateTimePattern))));
+
+        //cleanup
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
     }
 
 }

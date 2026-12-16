@@ -1,5 +1,6 @@
 package eu.sshopencloud.marketplace.services.search;
 
+import eu.sshopencloud.marketplace.conf.datetime.ApiDateTimeFormatter;
 import eu.sshopencloud.marketplace.conf.datetime.SolrDateTimeFormatter;
 import eu.sshopencloud.marketplace.dto.search.*;
 import eu.sshopencloud.marketplace.dto.vocabularies.PropertyTypeId;
@@ -16,9 +17,6 @@ import eu.sshopencloud.marketplace.services.auth.LoggedInUserHolder;
 import lombok.experimental.UtilityClass;
 import org.apache.solr.client.solrj.response.FacetField;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -35,8 +33,7 @@ public class SearchConverter {
                 .category(ItemCategoryConverter.convertCategory(indexItem.getCategory()))
                 .status(ItemStatus.of(indexItem.getStatus()))
                 .owner(indexItem.getOwner())
-                .lastInfoUpdate(SolrDateTimeFormatter.formatDateTime(ZonedDateTime.of(
-                        LocalDateTime.ofInstant(indexItem.getLastInfoUpdate().toInstant(), ZoneOffset.UTC), ZoneOffset.UTC)))
+                .lastInfoUpdate(ApiDateTimeFormatter.formatDateTimeAsUTC(indexItem.getLastInfoUpdate()))
                 .accessibleAt((Objects.isNull(indexItem.getAccessibleAt()) || indexItem.getAccessibleAt().isEmpty()) ? null : indexItem.getAccessibleAt())
                 .thumbnailId(indexItem.getThumbnailId())
                 .build();
@@ -49,8 +46,7 @@ public class SearchConverter {
                 .label(indexItem.getLabel())
                 .version(indexItem.getVersion())
                 .category(ItemCategoryConverter.convertCategory(indexItem.getCategory()))
-                .lastInfoUpdate(SolrDateTimeFormatter.formatDateTime(ZonedDateTime.of(
-                        LocalDateTime.ofInstant(indexItem.getLastInfoUpdate().toInstant(), ZoneOffset.UTC), ZoneOffset.UTC)))
+                .lastInfoUpdate(ApiDateTimeFormatter.formatDateTimeAsUTC(indexItem.getLastInfoUpdate()))
                 .build();
     }
 

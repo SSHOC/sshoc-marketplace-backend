@@ -4,7 +4,9 @@ import eu.sshopencloud.marketplace.model.collections.Collection;
 import eu.sshopencloud.marketplace.model.vocabularies.Concept;
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.util.UUID;
 
@@ -19,6 +21,8 @@ public class CollectionThumbnail {
     @SequenceGenerator(name = "collection_media_id_gen", sequenceName = "collection_media_id_seq", allocationSize = 1)
     private Long id;
 
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
     @OneToOne(optional = false)
     private Collection collection;
 
