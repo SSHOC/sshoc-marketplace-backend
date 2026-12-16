@@ -127,11 +127,11 @@ public class ActorService {
                 throw new IllegalArgumentException("Cannot delete actors that are affiliations of other actors!");
             } else {
                 itemsService.removeActorFromAllItems(id);
-                collectionService.removeActorFromAllCollections(id);   // NEW: scrub collection contributions too
+                collectionService.removeActorFromAllCollections(id);
             }
         } else if (itemsService.isContributorOfItem(id)) {
             throw new IllegalArgumentException("Cannot delete actors that are contributors of items!");
-        } else if (collectionService.isContributorOfCollection(id)) {  // NEW
+        } else if (collectionService.isContributorOfCollection(id)) {
             throw new IllegalArgumentException("Cannot delete actors that are contributors of collections!");
         }
 
