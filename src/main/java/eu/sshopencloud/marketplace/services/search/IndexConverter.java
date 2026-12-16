@@ -197,9 +197,9 @@ public class IndexConverter {
         document.addField(IndexCollection.DESCRIPTION_FIELD, collection.getDescription());
         document.addField(IndexCollection.VISIBLE_FIELD, collection.isVisible());
         document.addField(IndexCollection.RECOMMENDED_FIELD, collection.isRecommended());
-        document.addField(IndexCollection.ITEMS_COUNT_FIELD, collection.getCollectionItems().size());
         document.addField(IndexCollection.CREATED_AT_FIELD, Date.from(collection.getCreatedAt().toInstant()));
         document.addField(IndexCollection.UPDATED_AT_FIELD, Date.from(collection.getUpdatedAt().toInstant()));
+        document.addField(IndexCollection.ITEMS_COUNT_FIELD, countApprovedItems(collection));
         if (collection.getThumbnail() != null) {
             document.addField(IndexCollection.THUMBNAIL_ID_FIELD,
                     collection.getThumbnail().getThumbnailId().toString());
@@ -209,5 +209,9 @@ public class IndexConverter {
         return document;
     }
 
-
+    private int countApprovedItems(Collection collection) {
+        return (int) collection.getCollectionItems().stream()
+                .filter(item -> !item.isSuggested())
+                .count();
+    }
 }

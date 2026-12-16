@@ -29,6 +29,8 @@ public class CollectionDto {
 
     PaginatedCollectionItems collectionItems;
 
+    private int suggestionsCount;
+
     private List<CollectionContributorDto> contributors;
 
     @Schema(format = "date-time", example = ApiDateTimeFormatter.outputDateTimeExample)

@@ -138,7 +138,7 @@ public class CollectionService {
                 .build();
     }
 
-    public CollectionDto getCollection(long id, PageCoords pageCoords) {
+    public CollectionDto getCollection(long id, PageCoords pageCoords, boolean suggested) {
         Collection collection =
                 collectionRepository.findById(id).orElseThrow(() -> new EntityNotFoundException(String.format(
                         "Collection with id %s not found", id)));
@@ -149,7 +149,13 @@ public class CollectionService {
             throw new EntityNotFoundException(String.format("Collection with id %s not found", id));
         }
 
-        return CollectionMapper.INSTANCE.toDto(collection, pageCoords);
+        if (suggested && !isCollectionSuggestionStatusPossibleToChange(collection)) {
+            // pending suggestions (including the suggester's comments) are only
+            // visible to the collection owner and moderators
+            throw new AccessDeniedException("Access denied");
+        }
+
+        return CollectionMapper.INSTANCE.toDto(collection, pageCoords, suggested);
     }
 
     public CollectionDto updateCollection(long collectionId, CollectionCreationDto collectionCreationDto) {
@@ -319,6 +325,10 @@ public class CollectionService {
         if (action == CollectionSuggestionStatusActionDto.ACTION.APPROVE) {
             collectionItem.setSuggested(false);
             collectionItem.setComment(null);
+
+            // the approved item now counts towards the collection's itemsCount in
+            // the search index
+            indexCollectionService.indexCollection(collection);
         }
 
         if (action == CollectionSuggestionStatusActionDto.ACTION.REJECT) {

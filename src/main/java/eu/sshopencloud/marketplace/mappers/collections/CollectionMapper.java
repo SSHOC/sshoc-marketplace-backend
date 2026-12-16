@@ -16,6 +16,7 @@ import eu.sshopencloud.marketplace.model.items.VersionedItem;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Mapper used of single collection. It maps collection items too.
@@ -28,6 +29,10 @@ public class CollectionMapper {
     }
 
     public CollectionDto toDto(Collection collection, PageCoords pageCoords) {
+        return toDto(collection, pageCoords, false);
+    }
+
+    public CollectionDto toDto(Collection collection, PageCoords pageCoords, boolean suggested) {
         if (collection == null) {
             return null;
         }
@@ -41,9 +46,9 @@ public class CollectionMapper {
         collectionDto.setOwner(UserMapper.INSTANCE.toPublicUserDto(collection.getOwner()));
 
         collectionDto.setThumbnail(mapCollectionThumbnail(collection));
-        List<CollectionItemDto> collectionItemDtos = mapCollectionItems(collection, pageCoords);
+        List<CollectionItemDto> collectionItemDtos = mapCollectionItems(collection, pageCoords, suggested);
 
-        int hits = collection.getCollectionItems().size();
+        int hits = countCollectionItems(collection, suggested);
         int perpage = pageCoords.getPerpage();
 
         collectionDto.setCollectionItems(PaginatedCollectionItems.builder()
@@ -58,14 +63,15 @@ public class CollectionMapper {
         collectionDto.setCreatedAt(collection.getCreatedAt());
         collectionDto.setUpdatedAt(collection.getUpdatedAt());
         collectionDto.setRecommended(collection.isRecommended());
+        collectionDto.setSuggestionsCount(countSuggestions(collection));
 
         collectionDto.setContributors(mapCollectionContributors(collection));
         return collectionDto;
     }
 
 
-    private List<CollectionItemDto> mapCollectionItems(Collection collection, PageCoords pageCoords) {
-        List<CollectionItem> collectionItems = getPage(collection.getCollectionItems(), pageCoords.getPage(),
+    private List<CollectionItemDto> mapCollectionItems(Collection collection, PageCoords pageCoords, boolean suggested) {
+        List<CollectionItem> collectionItems = getPage(filterCollectionItems(collection, suggested), pageCoords.getPage(),
                 pageCoords.getPerpage());
         List<CollectionItemDto> collectionItemDtos = new ArrayList<>();
         collectionItems.forEach(collectionItem -> {
@@ -94,6 +100,24 @@ public class CollectionMapper {
         });
 
         return collectionItemDtos;
+    }
+
+    private List<CollectionItem> filterCollectionItems(Collection collection, boolean suggested) {
+        return collection.getCollectionItems().stream()
+                .filter(item -> item.isSuggested() == suggested)
+                .collect(Collectors.toList());
+    }
+
+    private int countCollectionItems(Collection collection, boolean suggested) {
+        return (int) collection.getCollectionItems().stream()
+                .filter(item -> item.isSuggested() == suggested)
+                .count();
+    }
+
+    private int countSuggestions(Collection collection) {
+        return (int) collection.getCollectionItems().stream()
+                .filter(CollectionItem::isSuggested)
+                .count();
     }
 
     private Item resolveCurrentVersion(Item item) {

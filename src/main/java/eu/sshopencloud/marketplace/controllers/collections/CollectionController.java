@@ -32,14 +32,16 @@ public class CollectionController {
                         pageCoordsValidator.validate(page, perpage), mode));
     }
 
-    @Operation(summary = "Get single collection by its id")
+        @Operation(summary = "Get single collection by its id")
     @GetMapping(path = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CollectionDto> getCollection(
             @PathVariable("id") long id,
             @RequestParam(value = "page", required = false) Integer page,
-            @RequestParam(value = "perpage", required = false) Integer perpage) throws PageTooLargeException {
+            @RequestParam(value = "perpage", required = false) Integer perpage,
+            @RequestParam(value = "suggested", required = false, defaultValue = "false")
+            @Schema(description = "If true, returns the collection's pending suggestions (including the suggester's comments) instead of its items. Only the collection owner and moderators may request suggestions") Boolean suggested) throws PageTooLargeException {
 
-        return ResponseEntity.ok(collectionService.getCollection(id, pageCoordsValidator.validate(page, perpage)));
+        return ResponseEntity.ok(collectionService.getCollection(id, pageCoordsValidator.validate(page, perpage), Boolean.TRUE.equals(suggested)));
     }
 
     @Operation(summary = "Creating collection")
