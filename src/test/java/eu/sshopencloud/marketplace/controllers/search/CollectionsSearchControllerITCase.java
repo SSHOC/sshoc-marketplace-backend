@@ -93,7 +93,7 @@ class CollectionsSearchControllerITCase extends CollectionControllerTest {
     }
 
     @Test
-    void shouldReturnOnlyPubicCollectionsAndUserOwnedPrivateCollections() throws Exception {
+    void shouldReturnOnlyPublicCollectionsForAuthenticatedUser() throws Exception {
 
         //given
         //create public collection
@@ -243,8 +243,7 @@ class CollectionsSearchControllerITCase extends CollectionControllerTest {
 
         //when / then - searching as the owner, the private collection must still
         // not appear: collection-search backs the public collections page, so it
-        // returns public collections only (currently the owner's private
-        // collections are included)
+        // returns public collections only
         mvc.perform(get("/api/collection-search")
                         .param("q", "Searchable")
                         .contentType(MediaType.APPLICATION_JSON)
