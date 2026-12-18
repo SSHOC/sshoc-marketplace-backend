@@ -40,6 +40,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Objects;
 
 
 @Service
@@ -190,10 +191,6 @@ public class CollectionService {
             
             collection.setUpdatedAt(ZonedDateTime.now());
 
-            // build up the list of items in the collection, making sure 
-            // we don't lose any existing comments or suggestion flags
-            List<Long> oldValues = collectionFactory.createContainedItems(collectionCreationDto, collection, errors);
-
             // this if/else allows us to remove a thumbnail from the collection
             // without it if the user set the thumbnail to null it would not be removed from the collection
             if (collectionCreationDto.getThumbnail() != null) {
@@ -247,8 +244,6 @@ public class CollectionService {
             }
 
             indexCollectionService.indexCollection(collection);
-            indexItemService.removeOldValues(oldValues, collection.getId());
-            indexItemService.reIndexItemsInCollection(collection);
 
             return CollectionListMapper.INSTANCE.toDto(collection);
         } else {
@@ -353,8 +348,21 @@ public class CollectionService {
             mediaStorageService.removeMediaLink(collection.get().getThumbnail().getThumbnailId());
         }
 
+        // capture the CURRENT version ids of the items before deleting - their search
+        // documents must stop referencing this collection. Note the CollectionItem's
+        // stored version reference can be stale (the item may have been renamed since,
+        // which deletes and re-creates its document), so the current version is the
+        // one whose document actually exists.
+        List<Long> collectionItemIds = collection.get().getCollectionItems().stream()
+                .map(item -> item.getItem().getVersionedItem().getCurrentVersion())
+                .filter(Objects::nonNull)
+                .map(currentVersion -> currentVersion.getId())
+                .distinct()
+                .toList();
+
         collectionRepository.deleteById(collectionId);
         indexCollectionService.removeFromIndex(collection.get());
+        indexItemService.removeOldValues(collectionItemIds, collectionId);
     }
 
     public CollectionRecommendedDto updateRecommendedStatus(long id, CollectionRecommendedDto dto) {

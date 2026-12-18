@@ -22,6 +22,7 @@ import eu.sshopencloud.marketplace.dto.tools.ToolDto;
 import eu.sshopencloud.marketplace.dto.vocabularies.ConceptId;
 import eu.sshopencloud.marketplace.dto.vocabularies.VocabularyId;
 import eu.sshopencloud.marketplace.model.collections.Collection;
+import eu.sshopencloud.marketplace.model.search.IndexItem;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrQuery;
@@ -48,10 +49,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+
 import static org.hamcrest.Matchers.*;
 import static eu.sshopencloud.marketplace.conf.datetime.DateFormatMatcher.hasDateFormat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -1457,75 +1460,36 @@ class CollectionControllerITCase extends CollectionControllerTest {
     }
 
     @Test
-    void shouldNotAllowToUpdateCollectionWithUnknownItem() throws Exception {
+    void shouldIgnoreContainedItemsOnPut() throws Exception {
 
-        //given
-        CollectionCreationDto collection = new CollectionCreationDto();
-        collection.setTitle("Simple collection");
-        collection.setDescription("Simple collection description");
-        collection.setVisible(true);
+        //given - a collection with an approved item and a pending suggestion
+        CollectionDto collection = createCollectionWithApprovedItemAndSuggestion(CONTRIBUTOR_JWT);
+        String otherToolPersistentId = createTool("Item endpoints PUT ignored item");
 
-        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+        //when - the owner sends a PUT whose containedItems name a different item
+        // (which under the old contract would have replaced the whole list)
+        CollectionCreationDto update = new CollectionCreationDto();
+        update.setTitle("Suggestion status test collection");
+        update.setDescription("Simple collection description");
+        update.setVisible(true);
+        update.setContainedItems(List.of(otherToolPersistentId));
 
-        //when - update with a contained item that does not exist
-        collection.getContainedItems().add("999999");
-
-        String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
-
-        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
-                        .content(modifiedPayload)
+        mvc.perform(put("/api/collections/{id}", collection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(update))
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("Authorization", CONTRIBUTOR_JWT))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk());
 
-        //cleanup
-        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+        //then - the item list is untouched: the approved item is still there and
+        // the pending suggestion was neither approved nor removed
+        CollectionDto defaultView = fetchCollection(collection.getId());
+        assertEquals(1, defaultView.getCollectionItems().getItems().size());
+        assertEquals("Suggestion status approved item", defaultView.getCollectionItems().getItems().get(0).getTitle());
+
+        CollectionDto suggestionsView = fetchCollection(collection.getId(), CONTRIBUTOR_JWT, true);
+        assertEquals(1, suggestionsView.getCollectionItems().getItems().size());
+        assertTrue(suggestionsView.getCollectionItems().getItems().get(0).isSuggested());
     }
-
-    @Test
-    void shouldRemoveAllItemsFromCollection() throws Exception {
-
-        //given - a collection containing an item
-        CollectionCreationDto collection = new CollectionCreationDto();
-        collection.setTitle("Simple collection");
-        collection.setDescription("Simple collection description");
-        collection.setVisible(true);
-        collection.getContainedItems().add("vHQEhe");
-
-        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
-
-        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("collectionItems.items", hasSize(1)));
-
-        //when - update the collection without sending any contained items
-        // (an empty list here is equivalent to omitting the field entirely)
-        collection.getContainedItems().clear();
-        String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
-
-        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
-                        .content(modifiedPayload)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header("Authorization", CONTRIBUTOR_JWT))
-                .andExpect(status().isOk())
-                // this may look odd, but the PUT response never includes the collection
-                // items (the response is intentionally kept small)
-                .andExpect(jsonPath("collectionItems.items").doesNotExist());
-
-        entityManager.flush();
-        entityManager.clear();
-
-        //then
-        mvc.perform(get("/api/collections/{id}", createdCollection.getId())
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("collectionItems.items", hasSize(0)));
-
-        //cleanup
-        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
-    }
-
 
     @Test
     void shouldReuseExistingCollectionItemsOnUpdate() throws Exception {
@@ -1559,9 +1523,7 @@ class CollectionControllerITCase extends CollectionControllerTest {
         entityManager.flush();
         entityManager.clear();
 
-        //then - the same CollectionItem row should have been re-used rather than
-        // deleted and recreated. this is what preserves any comments and suggestion
-        // flags attached to the item
+        //then - PUT does not modify the item list at all
         Collection after = entityManager.find(Collection.class, createdCollection.getId());
         assertEquals(1, after.getCollectionItems().size());
         assertEquals(collectionItemIdBefore, after.getCollectionItems().get(0).getId(),
@@ -2730,5 +2692,38 @@ class CollectionControllerITCase extends CollectionControllerTest {
         assertEquals(1, suggestionsView.getCollectionItems().getItems().size());
         assertTrue(suggestionsView.getCollectionItems().getItems().get(0).isSuggested());
         assertEquals("Please add this too", suggestionsView.getCollectionItems().getItems().get(0).getComment());
+    }
+
+    @Test
+    void shouldRemoveDeletedCollectionFromItemSearchDocuments() throws Exception {
+
+        //given - a collection containing an item
+        String toolPersistentId = createTool("Deleted collection item doc test");
+
+        CollectionCreationDto collection = new CollectionCreationDto();
+        collection.setTitle("Deleted collection item doc test collection");
+        collection.setDescription("Simple collection description");
+        collection.setVisible(true);
+        collection.setContainedItems(List.of(toolPersistentId));
+
+        CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
+
+        // sanity - the item document lists the collection
+        SolrQuery solrQuery = new SolrQuery("persistent_id:\"" + toolPersistentId + "\"");
+        QueryResponse results = solrClient.query(IndexItem.COLLECTION_NAME, solrQuery, SolrRequest.METHOD.POST);
+        assertEquals(1, results.getResults().size());
+        assertTrue(((java.util.Collection<String>) results.getResults().getFirst().get(IndexItem.COLLECTIONS_FIELD))
+                .contains(createdCollection.getId() + ""));
+
+        //when - the collection is deleted
+        removeCollection(createdCollection.getId(), CONTRIBUTOR_JWT);
+
+        //then - the item document no longer references the deleted collection:
+        // it was only in that one collection, so removing the membership drops
+        // the collections field from the document entirely
+        results = solrClient.query(IndexItem.COLLECTION_NAME, solrQuery, SolrRequest.METHOD.POST);
+        assertEquals(1, results.getResults().size());
+        assertNull(results.getResults().getFirst().get(IndexItem.COLLECTIONS_FIELD),
+                "the item document should no longer reference any collection");
     }
 }

@@ -1,6 +1,7 @@
 package eu.sshopencloud.marketplace.dto.collections;
 
 import eu.sshopencloud.marketplace.dto.items.ItemMediaCore;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -18,6 +19,7 @@ public class CollectionCreationDto {
 
     private String description;
 
+    @Schema(description = "Only used when creating a collection; ignored on update")
     private List<String> containedItems = new ArrayList<>();
 
     private boolean visible;
