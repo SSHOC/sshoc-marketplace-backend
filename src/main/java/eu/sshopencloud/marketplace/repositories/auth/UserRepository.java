@@ -83,5 +83,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
     )
     List<User> findInformationContributors(@Param("persistentId") String persistentId, @Param("versionId") Long versionId);
 
-
+    List<User> findByUsernameIn(List<String> usernames);
 }

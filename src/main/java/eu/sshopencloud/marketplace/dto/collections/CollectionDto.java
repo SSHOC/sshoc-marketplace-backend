@@ -2,6 +2,7 @@ package eu.sshopencloud.marketplace.dto.collections;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import eu.sshopencloud.marketplace.conf.datetime.ApiDateTimeFormatter;
+import eu.sshopencloud.marketplace.dto.auth.UserDto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -24,7 +25,11 @@ public class CollectionDto {
 
     private boolean visible;
 
+    private UserDto owner;
+
     PaginatedCollectionItems collectionItems;
+
+    private int suggestionsCount;
 
     private List<CollectionContributorDto> contributors;
 

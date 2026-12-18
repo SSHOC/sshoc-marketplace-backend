@@ -1,6 +1,7 @@
 package eu.sshopencloud.marketplace.conf.startup;
 
 import eu.sshopencloud.marketplace.services.search.IndexActorService;
+import eu.sshopencloud.marketplace.services.search.IndexCollectionService;
 import eu.sshopencloud.marketplace.services.search.IndexConceptService;
 import eu.sshopencloud.marketplace.services.search.IndexItemService;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ public class MarketplaceStartupRunner implements CommandLineRunner {
     private final IndexItemService indexItemService;
     private final IndexConceptService indexConceptService;
     private final IndexActorService indexActorService;
+    private final IndexCollectionService indexCollectionService;
 
     @Override
     public void run(String... args) throws Exception {
@@ -32,7 +34,8 @@ public class MarketplaceStartupRunner implements CommandLineRunner {
         indexConceptService.reindexConcepts();
         log.debug("reindexing actors...");
         indexActorService.reindexActors();
-
+        log.debug("reindexing collections...");
+        indexCollectionService.reindexCollections();
     }
 
 }

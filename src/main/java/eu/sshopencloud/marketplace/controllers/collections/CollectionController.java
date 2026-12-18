@@ -37,9 +37,11 @@ public class CollectionController {
     public ResponseEntity<CollectionDto> getCollection(
             @PathVariable("id") long id,
             @RequestParam(value = "page", required = false) Integer page,
-            @RequestParam(value = "perpage", required = false) Integer perpage) throws PageTooLargeException {
+            @RequestParam(value = "perpage", required = false) Integer perpage,
+            @RequestParam(value = "suggested", required = false, defaultValue = "false")
+            @Schema(description = "If true, returns the collection's pending suggestions (including the suggester's comments) instead of its items. Only the collection owner and moderators may request suggestions") Boolean suggested) throws PageTooLargeException {
 
-        return ResponseEntity.ok(collectionService.getCollection(id, pageCoordsValidator.validate(page, perpage)));
+        return ResponseEntity.ok(collectionService.getCollection(id, pageCoordsValidator.validate(page, perpage), Boolean.TRUE.equals(suggested)));
     }
 
     @Operation(summary = "Creating collection")
@@ -53,12 +55,11 @@ public class CollectionController {
     @Operation(
         summary = "Updating collection for given id",
         description = """
-            Note that leaving out a field in the request body will result in that field being
-            cleared in the updated collection. For example, if you leave out the list of items
-            in the collection then it is assumed that you wish to remove all existing items from
-            the collection. If you wish to keep a field unchanged, you must include it in the
-            request body with its current value."""
-    )
+            Updates the collection's own fields: title, description, visibility,
+            thumbnail and contributors. The collection's items are not modified by
+            this endpoint - containedItems in the request body is ignored - they are
+            managed via POST/DELETE /api/collections/{id}/items and, for pending
+            suggestions, the suggestion endpoints.""")
     @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces =
             MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CollectionDto> updateCollection(@PathVariable("id") long collectionId,
@@ -118,5 +119,25 @@ public class CollectionController {
             @RequestBody CollectionRecommendedDto recommendedDto) {
 
         return ResponseEntity.ok(collectionService.updateRecommendedStatus(collectionId, recommendedDto));
+    }
+
+    @Operation(summary = "Add an item to the given collection")
+    @PostMapping(path = "/{collectionId}/items", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CollectionDto> addCollectionItem(
+            @PathVariable("collectionId") long collectionId,
+            @Parameter(description = "Item to add to the collection", required = true,
+                    schema = @Schema(implementation = CollectionItemCreationDto.class))
+            @RequestBody CollectionItemCreationDto collectionItemCreationDto) {
+
+        return ResponseEntity.ok(collectionService.addCollectionItem(collectionId, collectionItemCreationDto));
+    }
+
+    @Operation(summary = "Remove an item from the given collection")
+    @DeleteMapping(path = "/{collectionId}/items/{persistentId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CollectionDto> removeCollectionItem(
+            @PathVariable("collectionId") long collectionId,
+            @PathVariable("persistentId") String persistentId) {
+
+        return ResponseEntity.ok(collectionService.removeCollectionItem(collectionId, persistentId));
     }
 }

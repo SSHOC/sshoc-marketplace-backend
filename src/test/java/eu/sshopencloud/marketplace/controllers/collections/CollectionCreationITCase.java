@@ -471,7 +471,7 @@ class CollectionCreationITCase extends CollectionControllerTest {
     @Test
     void shouldReindexItemsContainedInCollectionDuringCollectionUpdate() throws Exception {
 
-        //given
+        //given - a collection with two items
         CollectionCreationDto collection = new CollectionCreationDto();
         collection.setTitle("Simple collection");
         collection.setDescription("Simple collection description");
@@ -480,17 +480,21 @@ class CollectionCreationITCase extends CollectionControllerTest {
 
         CollectionDto createdCollection = createCollection(collection, CONTRIBUTOR_JWT);
 
-        //when
-        collection.setContainedItems(List.of("2CwYCU"));
-        String modifiedPayload = TestJsonMapper.serializingObjectMapper().writeValueAsString(collection);
+        //when - one item is added and one removed via the dedicated endpoints
+        CollectionItemCreationDto newItem = new CollectionItemCreationDto();
+        newItem.setPersistentId("2CwYCU");
 
-        mvc.perform(put("/api/collections/{id}", createdCollection.getId())
-                        .content(modifiedPayload)
+        mvc.perform(post("/api/collections/{collectionId}/items", createdCollection.getId())
+                        .content(TestJsonMapper.serializingObjectMapper().writeValueAsString(newItem))
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("Authorization", CONTRIBUTOR_JWT))
                 .andExpect(status().isOk());
 
-        //then
+        mvc.perform(delete("/api/collections/{collectionId}/items/{persistentId}", createdCollection.getId(), "vHQEhe")
+                        .header("Authorization", CONTRIBUTOR_JWT))
+                .andExpect(status().isOk());
+
+        //then - the item index documents reflect the membership changes
         SolrQuery solrQuery = new SolrQuery("persistent_id:\"vHQEhe\"");
         QueryResponse results = solrClient.query(IndexItem.COLLECTION_NAME, solrQuery, SolrRequest.METHOD.POST);
         MatcherAssert.assertThat(results.getResults(), Matchers.hasSize(1));
@@ -501,8 +505,7 @@ class CollectionCreationITCase extends CollectionControllerTest {
         results = solrClient.query(IndexItem.COLLECTION_NAME, solrQuery, SolrRequest.METHOD.POST);
         MatcherAssert.assertThat(results.getResults(), Matchers.hasSize(1));
         MatcherAssert.assertThat(results.getResults().getFirst().get(IndexItem.PERSISTENT_ID_FIELD), is("WfcKvG"));
-        MatcherAssert.assertThat((Collection<String>) results.getResults().getFirst().get(IndexItem.COLLECTIONS_FIELD), Matchers.not(hasItem(createdCollection.getId() + "")));
-
+        MatcherAssert.assertThat((Collection<String>) results.getResults().getFirst().get(IndexItem.COLLECTIONS_FIELD), hasItem(createdCollection.getId() + ""));
 
         solrQuery = new SolrQuery("persistent_id:\"2CwYCU\"");
         results = solrClient.query(IndexItem.COLLECTION_NAME, solrQuery, SolrRequest.METHOD.POST);

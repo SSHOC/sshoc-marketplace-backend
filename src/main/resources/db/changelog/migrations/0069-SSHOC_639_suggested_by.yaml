@@ -1,0 +1,26 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0069-SSHOC_639_suggested_by-1
+      author: greenwoodma
+      objectQuotingStrategy: QUOTE_ONLY_RESERVED_WORDS
+      changes:
+        - addColumn:
+            tableName: collection_items
+            columns:
+              - column:
+                  name: suggested_by_id
+                  type: BIGINT
+              - column:
+                  name: suggested_at
+                  type: TIMESTAMP WITHOUT TIME ZONE
+  - changeSet:
+      id: 0069-SSHOC_639_suggested_by-2
+      author: greenwoodma
+      objectQuotingStrategy: QUOTE_ONLY_RESERVED_WORDS
+      changes:
+        - addForeignKeyConstraint:
+            baseColumnNames: suggested_by_id
+            baseTableName: collection_items
+            constraintName: COLLECTION_ITEM_SUGGESTED_BY_ID_FK
+            referencedColumnNames: id
+            referencedTableName: users

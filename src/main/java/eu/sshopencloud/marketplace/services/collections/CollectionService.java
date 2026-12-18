@@ -40,6 +40,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Objects;
 
 
 @Service
@@ -138,7 +139,7 @@ public class CollectionService {
                 .build();
     }
 
-    public CollectionDto getCollection(long id, PageCoords pageCoords) {
+    public CollectionDto getCollection(long id, PageCoords pageCoords, boolean suggested) {
         Collection collection =
                 collectionRepository.findById(id).orElseThrow(() -> new EntityNotFoundException(String.format(
                         "Collection with id %s not found", id)));
@@ -149,7 +150,13 @@ public class CollectionService {
             throw new EntityNotFoundException(String.format("Collection with id %s not found", id));
         }
 
-        return CollectionMapper.INSTANCE.toDto(collection, pageCoords);
+        if (suggested && !isCollectionSuggestionStatusPossibleToChange(collection)) {
+            // pending suggestions (including the suggester's comments) are only
+            // visible to the collection owner and moderators
+            throw new AccessDeniedException("Access denied");
+        }
+
+        return CollectionMapper.INSTANCE.toDto(collection, pageCoords, suggested);
     }
 
     public CollectionDto updateCollection(long collectionId, CollectionCreationDto collectionCreationDto) {
@@ -183,10 +190,6 @@ public class CollectionService {
             }
             
             collection.setUpdatedAt(ZonedDateTime.now());
-
-            // build up the list of items in the collection, making sure 
-            // we don't lose any existing comments or suggestion flags
-            List<Long> oldValues = collectionFactory.createContainedItems(collectionCreationDto, collection, errors);
 
             // this if/else allows us to remove a thumbnail from the collection
             // without it if the user set the thumbnail to null it would not be removed from the collection
@@ -241,8 +244,6 @@ public class CollectionService {
             }
 
             indexCollectionService.indexCollection(collection);
-            indexItemService.removeOldValues(oldValues, collection.getId());
-            indexItemService.reIndexItemsInCollection(collection);
 
             return CollectionListMapper.INSTANCE.toDto(collection);
         } else {
@@ -262,6 +263,9 @@ public class CollectionService {
             } else if (!versionedItemRepository.existsById(suggestionCreationDto.getItemPersistentId())) {
                 errors.rejectValue("itemPersistentId", "field.invalid",
                         String.format("item with persistentId %s does not exist", suggestionCreationDto.getItemPersistentId()));
+            } else if (collection.getCollectionItems().stream()
+                    .anyMatch(item -> item.getItem().getPersistentId().equals(suggestionCreationDto.getItemPersistentId()))) {
+                errors.rejectValue("itemPersistentId", "field.invalid", "the item is already in the collection");
             }
 
             if (errors.hasErrors()) {
@@ -278,6 +282,8 @@ public class CollectionService {
             collectionItem.setCollection(collection);
             collectionItem.setItem(versionedItem.getCurrentVersion());
             collectionItem.setComment(suggestionCreationDto.getComment());
+            collectionItem.setSuggestedBy(LoggedInUserHolder.getLoggedInUser());
+            collectionItem.setSuggestedAt(ZonedDateTime.now());
             collection.getCollectionItems().add(collectionItem);
 
             MessageDto messageDto = new MessageDto();
@@ -289,26 +295,39 @@ public class CollectionService {
         }
     }
 
-    public void changeCollectionSuggestionStatus(long collectionId, long suggestionId,  CollectionSuggestionStatusActionDto collectionSuggestionStatusActionDto) {
+    public void changeCollectionSuggestionStatus(long collectionId, long suggestionId, CollectionSuggestionStatusActionDto collectionSuggestionStatusActionDto) {
         Collection collection =
                 collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
 
-        if (isCollectionSuggestionStatusPossibleToChange(collection)) {
-            CollectionSuggestionStatusActionDto.ACTION action = collectionSuggestionStatusActionDto.getAction();
+        if (!isCollectionSuggestionStatusPossibleToChange(collection)) {
+            throw new AccessDeniedException("Access denied");
+        }
 
-            if (action == CollectionSuggestionStatusActionDto.ACTION.APPROVE) {
-                collection.getCollectionItems().stream()
-                        .filter(item -> item.getId().equals(suggestionId))
-                        .findFirst()
-                        .ifPresent(item -> {
-                            item.setSuggested(false);
-                            item.setComment(null);
-                        });
-            }
+        CollectionItem collectionItem = collection.getCollectionItems().stream()
+                .filter(item -> item.getId().equals(suggestionId))
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException(String.format("Collection item with id %s not found in collection %s", suggestionId, collectionId)));
 
-            if (action == CollectionSuggestionStatusActionDto.ACTION.REJECT) {
-                collection.getCollectionItems().removeIf(item -> item.getId().equals(suggestionId));
-            }
+        if (!collectionItem.isSuggested()) {
+            // the id refers to an approved item of the collection, not a pending suggestion
+            BeanPropertyBindingResult errors = new BeanPropertyBindingResult(collectionSuggestionStatusActionDto, "CollectionSuggestionStatus");
+            errors.rejectValue("action", "field.invalid", "the collection item with the given id is not a pending suggestion");
+            throw new ValidationException(errors);
+        }
+
+        CollectionSuggestionStatusActionDto.ACTION action = collectionSuggestionStatusActionDto.getAction();
+
+        if (action == CollectionSuggestionStatusActionDto.ACTION.APPROVE) {
+            collectionItem.setSuggested(false);
+            collectionItem.setComment(null);
+
+            // the approved item now counts towards the collection's itemsCount in
+            // the search index
+            indexCollectionService.indexCollection(collection);
+        }
+
+        if (action == CollectionSuggestionStatusActionDto.ACTION.REJECT) {
+            collection.getCollectionItems().remove(collectionItem);
         }
     }
 
@@ -329,8 +348,21 @@ public class CollectionService {
             mediaStorageService.removeMediaLink(collection.get().getThumbnail().getThumbnailId());
         }
 
+        // capture the CURRENT version ids of the items before deleting - their search
+        // documents must stop referencing this collection. Note the CollectionItem's
+        // stored version reference can be stale (the item may have been renamed since,
+        // which deletes and re-creates its document), so the current version is the
+        // one whose document actually exists.
+        List<Long> collectionItemIds = collection.get().getCollectionItems().stream()
+                .map(item -> item.getItem().getVersionedItem().getCurrentVersion())
+                .filter(Objects::nonNull)
+                .map(currentVersion -> currentVersion.getId())
+                .distinct()
+                .toList();
+
         collectionRepository.deleteById(collectionId);
         indexCollectionService.removeFromIndex(collection.get());
+        indexItemService.removeOldValues(collectionItemIds, collectionId);
     }
 
     public CollectionRecommendedDto updateRecommendedStatus(long id, CollectionRecommendedDto dto) {
@@ -358,7 +390,77 @@ public class CollectionService {
 
         collection.setRecommended(dto.getRecommended());
 
+        // update the collection's index document so search results reflect the
+        // new flag immediately - indexCollection also removes the document when
+        // the collection is not visible (e.g. clearing the flag on a private collection)
+        indexCollectionService.indexCollection(collection);
+
         return new CollectionRecommendedDto(collection.isRecommended());
+    }
+
+    public CollectionDto addCollectionItem(long collectionId, CollectionItemCreationDto collectionItemCreationDto) {
+        Collection collection =
+                collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
+
+        if (!isCollectionUpdatePossible(collection)) {
+            throw new AccessDeniedException("Access denied");
+        }
+
+        BeanPropertyBindingResult errors = new BeanPropertyBindingResult(collectionItemCreationDto, "CollectionItem");
+
+        if (StringUtils.isBlank(collectionItemCreationDto.getPersistentId())) {
+            errors.rejectValue("persistentId", "field.required", "the item persistentId must be provided");
+        } else if (!versionedItemRepository.existsById(collectionItemCreationDto.getPersistentId())) {
+            errors.rejectValue("persistentId", "field.notExist",
+                    String.format("item with persistentId %s does not exist", collectionItemCreationDto.getPersistentId()));
+        } else if (collection.getCollectionItems().stream()
+                .anyMatch(item -> item.getItem().getPersistentId().equals(collectionItemCreationDto.getPersistentId()))) {
+            errors.rejectValue("persistentId", "field.invalid", "the item is already in the collection");
+        }
+
+        if (errors.hasErrors()) {
+            throw new ValidationException(errors);
+        }
+
+        VersionedItem versionedItem = versionedItemRepository.findById(collectionItemCreationDto.getPersistentId())
+                .orElseThrow(() -> new CollectionException("Provided persistentId does not exist"));
+
+        CollectionItem collectionItem = new CollectionItem();
+        collectionItem.setCollection(collection);
+        collectionItem.setItem(versionedItem.getCurrentVersion());
+        collection.getCollectionItems().add(collectionItem);
+
+        collection.setUpdatedAt(ZonedDateTime.now());
+
+        indexCollectionService.indexCollection(collection);
+        indexItemService.reIndexItemsInCollection(collection);
+
+        return CollectionMapper.INSTANCE.toDto(collection, PageCoords.builder().page(1).perpage(20).build());
+    }
+
+    public CollectionDto removeCollectionItem(long collectionId, String persistentId) {
+        Collection collection =
+                collectionRepository.findById(collectionId).orElseThrow(() -> new EntityNotFoundException(String.format("Collection with id %s not found", collectionId)));
+
+        if (!isCollectionUpdatePossible(collection)) {
+            throw new AccessDeniedException("Access denied");
+        }
+
+        // only approved items can be removed here - a pending suggestion changes
+        // through the suggestion endpoints (removing one is a REJECT)
+        CollectionItem collectionItem = collection.getCollectionItems().stream()
+                .filter(item -> !item.isSuggested())
+                .filter(item -> item.getItem().getPersistentId().equals(persistentId))
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException(String.format("Item with persistentId %s not found in collection %s", persistentId, collectionId)));
+
+        collection.getCollectionItems().remove(collectionItem);
+        collection.setUpdatedAt(ZonedDateTime.now());
+
+        indexCollectionService.indexCollection(collection);
+        indexItemService.removeOldValues(List.of(collectionItem.getItem().getId()), collection.getId());
+
+        return CollectionMapper.INSTANCE.toDto(collection, PageCoords.builder().page(1).perpage(20).build());
     }
 
     private boolean isCollectionUpdatePossible(Collection collection) {
@@ -382,12 +484,13 @@ public class CollectionService {
     }
 
     private boolean isCollectionSuggestionStatusPossibleToChange(Collection collection) {
-        if(collection.getOwner().equals(LoggedInUserHolder.getLoggedInUser())) {
-            return true;
-        }else{
-            log.debug("It is not possible to change suggestion status for collection: {}", collection);
-            return false;
-        }
+        User user = LoggedInUserHolder.getLoggedInUser();
+
+        if (user == null) return false;
+
+        if (collection.getOwner().equals(user)) return true;
+
+        return user.isModerator();
     }
 
     public boolean isContributorOfCollection(Long actorId) {

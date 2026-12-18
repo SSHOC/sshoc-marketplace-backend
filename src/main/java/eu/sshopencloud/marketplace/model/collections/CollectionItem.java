@@ -1,5 +1,10 @@
 package eu.sshopencloud.marketplace.model.collections;
 
+import java.time.ZonedDateTime;
+
+import org.springframework.lang.Nullable;
+
+import eu.sshopencloud.marketplace.model.auth.User;
 import eu.sshopencloud.marketplace.model.items.Item;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -23,4 +28,14 @@ public class CollectionItem {
     private boolean isSuggested;
 
     private String comment;
+
+    // who suggested the item and when - only populated for suggested items
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "suggested_by_id")
+    @Nullable
+    private User suggestedBy;
+
+    @Column
+    @Nullable
+    private ZonedDateTime suggestedAt;
 }

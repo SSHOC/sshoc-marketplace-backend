@@ -103,99 +103,37 @@ public class CollectionFactory {
         return collection;
     }
 
-    public List<Long> createContainedItems(CollectionCreationDto collectionCreationDto, Collection collection, BeanPropertyBindingResult errors) {
+    public void createContainedItems(CollectionCreationDto collectionCreationDto, Collection collection, BeanPropertyBindingResult errors) {
 
-        // 1. get the incoming item IDs from the DTO, preserving order and uniqueness
-        //    do a null check as well to avoid an NPE if someone sends a null list of items,
-        //    which is valid and means "clear the collection"
-        Set<String> incomingItemIds = collectionCreationDto.getContainedItems() == null ? new LinkedHashSet<>() : new LinkedHashSet<>(collectionCreationDto.getContainedItems());
-
-        // 2. Identify which items are being dropped BEFORE we clear anything
-        List<Long> itemsRemoved = collection.getCollectionItems().stream()
-                .filter(existingItem -> !incomingItemIds.contains(existingItem.getItem().getVersionedItem().getPersistentId()))
-                .map(existingItem -> existingItem.getItem().getId())
-                .collect(Collectors.toList());
+        Set<String> incomingItemIds = collectionCreationDto.getContainedItems() == null
+                ? new LinkedHashSet<>()
+                : new LinkedHashSet<>(collectionCreationDto.getContainedItems());
 
         if (incomingItemIds.isEmpty()) {
-            // if we are being asked to create or update to a collection with no items then
-            // we can just clear the list and return the list of items that were removed
-            collection.getCollectionItems().clear();
-            return itemsRemoved;
+            return;
         }
 
-        // 3. map between exiting items in the collection and their persistent IDs for quick lookup
-        Map<String, CollectionItem> existingItemsMap = collection.getCollectionItems().stream()
-                .collect(Collectors.toMap(
-                        item -> item.getItem().getVersionedItem().getPersistentId(),
-                        item -> item,
-                        (existing, replacement) -> existing // Guard against unexpected duplicates
-                ));
-
-        // 4. Construct a fresh list to enforce the sequence provided in the payload
-        List<CollectionItem> orderedCollectionItems = new ArrayList<>();
-
-        // we need to fetch the full VersionedItem objects from the database so that we
-        // can get the current version of each item, and also to validate that they exist.
-        // the easy option would have been to use findById in the loop below, but that
-        // would result in a separate database query for each item which for large collections
-        // might be a problem. Instead we fetch them all in one go and then map them by their
-        // persistent ID for quick lookup.
+        // fetch the full VersionedItem objects from the database so that we can get
+        // the current version of each item, and also validate that they exist. Fetch
+        // them all in one go and map them by their persistent ID for quick lookup.
         Map<String, VersionedItem> versionedItemMap =
-            versionedItemRepository.findAllById(incomingItemIds).stream()
-            .collect(Collectors.toMap(VersionedItem::getPersistentId, item -> item));
+                versionedItemRepository.findAllById(incomingItemIds).stream()
+                        .collect(Collectors.toMap(VersionedItem::getPersistentId, item -> item));
 
         for (String id : incomingItemIds) {
-
-            // get the VersionedItem from the map we created above, and if it doesn't exist
-            // then throw an exception. This will result in a 400 Bad Request response being
-            // returned to the client, which is the same as before.
             VersionedItem versionedItem = versionedItemMap.get(id);
             if (versionedItem == null) {
                 errors.rejectValue(
-                    // get the index of the item in the original list so that we can report the error
-                    // against the correct field
-                    String.format("containedItems[%d]", collectionCreationDto.getContainedItems().indexOf(id)),
-                    "field.invalid",
-                    String.format("Item with ID %s does not exist", id)
-                );
+                        String.format("containedItems[%d]", collectionCreationDto.getContainedItems().indexOf(id)),
+                        "field.invalid",
+                        String.format("Item with ID %s does not exist", id));
             } else {
-
-                if (existingItemsMap.containsKey(id)) {
-                    // if this item was already in the collection, reuse the existing record
-                    // which should avoid us losing any associated metadata like comments or
-                    // suggested status
-
-                    // note that we still need to update the item reference in case the item
-                    // has been updated since it was added to the collection, otherwise it
-                    // will be pinned to an old version which will also cause problems with
-                    // the solr indexer which expects the current version to be present in
-                    // the collection
-                    CollectionItem existingItem = existingItemsMap.get(id);
-                    existingItem.setItem(versionedItem.getCurrentVersion());
-
-                    orderedCollectionItems.add(existingItem);
-                } else {
-                    // If it's a new item get the full item from the database and create
-                    // a new CollectionItem record for it
-                    CollectionItem collectionItem = new CollectionItem();
-                    collectionItem.setCollection(collection);
-                    collectionItem.setItem(versionedItem.getCurrentVersion());
-                    orderedCollectionItems.add(collectionItem);
-                }
+                CollectionItem collectionItem = new CollectionItem();
+                collectionItem.setCollection(collection);
+                collectionItem.setItem(versionedItem.getCurrentVersion());
+                collection.getCollectionItems().add(collectionItem);
             }
         }
-
-        // 5. Replace the contents of the collection list with the correctly
-        //    ordered list, so that updates don't cause items to be reordered
-        //    which would make them jump around even if the list of items in
-        //    the collection hadn't changed
-        collection.getCollectionItems().clear();
-        collection.getCollectionItems().addAll(orderedCollectionItems);
-
-        // return the list of items that were removed from the collection so
-        // that the calling method can handle any necessary cleanup, including
-        // removing them from the solr index
-        return itemsRemoved;
     }
 
     public void createThumbnail(CollectionCreationDto collectionCore, Collection collection, BeanPropertyBindingResult errors) {

@@ -172,6 +172,7 @@ marketplace:
     index:
         reindexItemsBatchSize: 500
         reindexActorsBatchSize: 500
+        reindexCollectionsBatchSize: 500
 
 management:
     endpoints:

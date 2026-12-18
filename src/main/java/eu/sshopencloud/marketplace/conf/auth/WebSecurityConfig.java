@@ -79,7 +79,8 @@ public class WebSecurityConfig {
                 .authorizeRequests()
                 .requestMatchers(HttpMethod.PUT, "/api/item-reindex").hasAuthority(Authority.ADMINISTRATOR.name())
                 .requestMatchers(HttpMethod.PUT, "/api/item-autocomplete-rebuild").hasAuthority(Authority.ADMINISTRATOR.name())
-                .requestMatchers(HttpMethod.PUT, "/api/concept-reindex").hasAuthority(Authority.ADMINISTRATOR.name());
+                .requestMatchers(HttpMethod.PUT, "/api/concept-reindex").hasAuthority(Authority.ADMINISTRATOR.name())
+                .requestMatchers(HttpMethod.PUT, "/api/collection-reindex").hasAuthority(Authority.ADMINISTRATOR.name());
         http
                 .authorizeRequests()
                 .requestMatchers(HttpMethod.GET, "/api/users/*/password").authenticated()
@@ -201,8 +202,7 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/collections/*/recommended").hasAuthority(Authority.MODERATOR.name())
                 .requestMatchers(HttpMethod.POST, "/api/collections/**").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/collections/**").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/api/collections/**").authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/collections/*/suggestions/**").authenticated();
+                .requestMatchers(HttpMethod.DELETE, "/api/collections/**").authenticated();
 
         http
                 .oauth2Login(OA2LogingConfig -> {
