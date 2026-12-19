@@ -2,26 +2,23 @@ package eu.sshopencloud.marketplace.services.skg;
 
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
-
 @Service
 public class ProductFiltersService {
 
-    public List<SkgFilter> parse(String filter) {
+    public SkgFilters parse(String filter) {
+        SkgFilters filters = new SkgFilters();
         if (filter == null || filter.isBlank()) {
-            return List.of();
+            return filters;
         }
-        List<SkgFilter> result = new ArrayList<>();
         for (String part : filter.split(",")) {
             int idx = part.indexOf(':');          // split on FIRST colon only
             if (idx <= 0 || idx == part.length() - 1) {
-                throw new IllegalArgumentException("Invalid filter: " + part);
+                throw new InvalidFilterFormatException(filter);
             }
-            result.add(new SkgFilter(part.substring(0, idx).trim(),
+            filters.addFilter(new SkgFilter(part.substring(0, idx).trim(),
                     part.substring(idx + 1).trim()));
         }
-        return result;
+        return filters;
     }
 
 }

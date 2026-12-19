@@ -4,8 +4,6 @@ import eu.sshopencloud.marketplace.model.items.ItemStatus;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain.Specification;
 
-import java.util.List;
-
 public final class ResearchProductSpecifications {
 
     private ResearchProductSpecifications() {}
@@ -45,9 +43,9 @@ public final class ResearchProductSpecifications {
         };
     }
 
-    public static <T> Specification<T> from(List<SkgFilter> filters) {
+    public static <T> Specification<T> from(SkgFilters filters) {
         Specification<T> spec = latestApproved();
-        for (SkgFilter f : filters) {
+        for (SkgFilter f : filters.getFilters()) {
             spec = spec.and(forFilter(f));
         }
         return spec.and(fetchContributors()).and(sortByIdAsc());
@@ -70,7 +68,7 @@ public final class ResearchProductSpecifications {
             case "identifiers.scheme" -> identifierExists("scheme", f.value());
             case "identifiers.id"     -> identifierExists("value", f.value());
 
-            default -> throw new InvalidFilterException("Unsupported filter: " + f.key());
+            default -> throw new InvalidFilterFormatException("Unsupported filter: " + f.key());
         };
     }
 

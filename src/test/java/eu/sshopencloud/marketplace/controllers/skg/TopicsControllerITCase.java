@@ -94,7 +94,7 @@ class TopicsControllerITCase {
     void shouldReturnFirstPageOfTopics() throws Exception {
 
         //when
-        mvc.perform(get("/skg/topics? ")
+        mvc.perform(get("/skg/topics")
                         .param("page", "1")
                         .param("page_size", "1")
                         .contentType(MediaType.APPLICATION_JSON))
@@ -132,7 +132,7 @@ class TopicsControllerITCase {
     void shouldReturnSecondPageOfTopics() throws Exception {
 
         //when
-        mvc.perform(get("/skg/topics? ")
+        mvc.perform(get("/skg/topics")
                         .param("page", "2")
                         .param("page_size", "1")
                         .contentType(MediaType.APPLICATION_JSON))
@@ -149,8 +149,6 @@ class TopicsControllerITCase {
                 .andExpect(jsonPath("$['meta']['entity_type']", is("search_result_page")))
                 .andExpect(jsonPath("$['meta']['prev_page']").exists())
                 .andExpect(jsonPath("$['meta']['prev_page']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/topics?page=1&page_size=1")))
-
-
 
                 .andExpect(jsonPath("$['meta']['last_page']").doesNotExist())
                 .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/topics")))

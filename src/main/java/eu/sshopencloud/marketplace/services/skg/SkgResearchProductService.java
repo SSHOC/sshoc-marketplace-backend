@@ -13,8 +13,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-
 
 /**
  * Responsible for generating SKK-IF Research product entities based on the SSHOM entities (tool or service)
@@ -44,11 +42,11 @@ public class SkgResearchProductService {
         }
     }
 
-    public JsonLdDocument getResearchProducts(PageCoords pageData, List<SkgFilter> filters) {
+    public JsonLdDocument getResearchProducts(PageCoords pageData, SkgFilters filters) {
         try {
             PageRequest pageRequest = PageRequest.of(pageData.getPage() - 1, pageData.getPerpage());
             Page<Tool> result = toolRepository.findAll(ResearchProductSpecifications.from(filters), pageRequest);
-            return itemToSkgMapper.toSkg(result);
+            return itemToSkgMapper.toSkg(result, filters);
         } catch (Exception ex) {
             return itemToSkgMapper.empty();
         }

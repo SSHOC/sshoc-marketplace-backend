@@ -26,6 +26,7 @@ import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 @ExtendWith(SpringExtension.class)
 @SpringBootTest()
@@ -119,7 +120,7 @@ class ProductsControllerITCase {
                 .andExpect(jsonPath("$['meta']['prev_page']").doesNotExist())
                 .andExpect(jsonPath("$['meta']['next_page']").doesNotExist())
                 .andExpect(jsonPath("$['meta']['last_page']").doesNotExist())
-                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/products")))
+                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products")))
                 .andExpect(jsonPath("$['meta']['part_of']['entity_type']", is("search_result")))
                 .andExpect(jsonPath("$['meta']['part_of']['total_items']", is(3)))
                 .andExpect(jsonPath("$['meta']['part_of']['first_page']").exists())
@@ -180,7 +181,7 @@ class ProductsControllerITCase {
                 .andExpect(jsonPath("$['meta']['next_page']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=2&page_size=2")))
                 .andExpect(jsonPath("$['meta']['next_page']['entity_type']", is("search_result_page")))
                 .andExpect(jsonPath("$['meta']['last_page']").doesNotExist())
-                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/products")))
+                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products")))
                 .andExpect(jsonPath("$['meta']['part_of']['entity_type']", is("search_result")))
                 .andExpect(jsonPath("$['meta']['part_of']['total_items']", is(3)))
                 .andExpect(jsonPath("$['meta']['part_of']['first_page']").exists())
@@ -234,7 +235,7 @@ class ProductsControllerITCase {
                 .andExpect(jsonPath("$['meta']['prev_page']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=2")))
                 .andExpect(jsonPath("$['meta']['prev_page']['entity_type']", is("search_result_page")))
                 .andExpect(jsonPath("$['meta']['last_page']").doesNotExist())
-                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/products")))
+                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products")))
                 .andExpect(jsonPath("$['meta']['part_of']['entity_type']", is("search_result")))
                 .andExpect(jsonPath("$['meta']['part_of']['total_items']", is(3)))
                 .andExpect(jsonPath("$['meta']['part_of']['first_page']").exists())
@@ -262,7 +263,24 @@ class ProductsControllerITCase {
         mvc.perform(get("/skg/products?filter=cf.search.title1:WebSty")
                         .contentType(MediaType.APPLICATION_JSON))
                 //then
-                .andExpect(status().is(422));
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$['status']", is(422)))
+                .andExpect(jsonPath("$['detail']", containsString("The filter cf.search.title1 is not supported by this implementation, valid filters are [cf.search.title]")))
+                .andExpect(jsonPath("$['instance']", is("http://localhost/skg/products?filter=cf.search.title1:WebSty")));
+    }
+
+    @Test
+    void shouldReturn422ForInvalidFilter() throws Exception {
+
+        //when
+        mvc.perform(get("/skg/products?filter=ge")
+                        .contentType(MediaType.APPLICATION_JSON))
+                //then
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$['status']", is(422)))
+                .andExpect(jsonPath("$['detail']", containsString("Invalid filter format. Expected format is 'key1:value1,key2:value2,...")))
+                .andExpect(jsonPath("$['instance']", is("http://localhost/skg/products?filter=ge")));
+
     }
 
     @Test
@@ -279,22 +297,22 @@ class ProductsControllerITCase {
                 .andExpect(jsonPath("$['@context'][1]",
                         is("https://w3id.org/skg-if/context/1.0.0/skg-if-api.json")))
 
-                .andExpect(jsonPath("$['meta']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10")))
+                .andExpect(jsonPath("$['meta']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:WebSty")))
                 .andExpect(jsonPath("$['meta']['entity_type']", is("search_result_page")))
                 .andExpect(jsonPath("$['meta']['']").doesNotExist())
                 .andExpect(jsonPath("$['meta']['prev_page']").doesNotExist())
                 .andExpect(jsonPath("$['meta']['last_page']").doesNotExist())
 
-                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/products")))
+                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?filter=cf.search.title:WebSty")))
                 .andExpect(jsonPath("$['meta']['part_of']['entity_type']", is("search_result")))
                 .andExpect(jsonPath("$['meta']['part_of']['total_items']", is(1)))
                 .andExpect(jsonPath("$['meta']['part_of']['first_page']").exists())
-                .andExpect(jsonPath("$['meta']['part_of']['first_page']['local_identifier']",is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10")))
+                .andExpect(jsonPath("$['meta']['part_of']['first_page']['local_identifier']",is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:WebSty")))
                 .andExpect(jsonPath("$['meta']['part_of']['first_page']['entity_type']",is("search_result_page")))
                 .andExpect(jsonPath("$['meta']['part_of']['last_page']").exists())
-                .andExpect(jsonPath("$['meta']['part_of']['last_page']['local_identifier']",is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10")))
+                .andExpect(jsonPath("$['meta']['part_of']['last_page']['local_identifier']",is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:WebSty")))
                 .andExpect(jsonPath("$['meta']['part_of']['last_page']['entity_type']",is("search_result_page")))
-                .andExpect(jsonPath("$['meta']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10")))
+                .andExpect(jsonPath("$['meta']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:WebSty")))
                 .andExpect(jsonPath("$['@graph']", hasSize(1)))
                 .andExpect(jsonPath("$['@graph'][0]['local_identifier']", containsString("https://marketplace.sshopencloud.eu/tool-or-service/Xgufde")))
                 .andExpect(jsonPath("$['@graph'][0]['entity_type']", is("product")))
@@ -303,6 +321,52 @@ class ProductsControllerITCase {
                 .andExpect(jsonPath("$['@graph'][0]['abstracts']['none'][0]", containsString("Stylometric analysis tool.")))
                 .andExpect(jsonPath("$['@graph'][0]['contributions']", hasSize(2)))
                 .andExpect(jsonPath("$['@graph'][0]['relatedProducts']").doesNotExist());
+    }
+
+    /**
+     * Should return 404 together with an empty SKG-IF document (empty '@graph', no paging metadata)
+     * when the provided filter does not match any of the predefined tools.
+     *
+     * @throws Exception thrown in case of any exception
+     */
+    @Test
+    void shouldReturn404ForFilterWithNoMatchingProducts() throws Exception {
+
+        //when
+        mvc.perform(get("/skg/products?filter=cf.search.title:NotExistingProductTitle")
+                        .contentType(MediaType.APPLICATION_JSON))
+                //then
+                .andExpect(status().isNotFound())
+
+                .andExpect(content().contentType("application/ld+json"))
+                .andExpect(jsonPath("$").isNotEmpty())
+
+                .andExpect(jsonPath("$['@context']", hasSize(3)))
+                .andExpect(jsonPath("$['@context'][0]",
+                        is("https://w3id.org/skg-if/context/skg-if.json")))
+                .andExpect(jsonPath("$['@context'][1]",
+                        is("https://w3id.org/skg-if/context/1.0.0/skg-if-api.json")))
+                .andExpect(jsonPath("$['@context'][2]['@base']").exists())
+
+                .andExpect(jsonPath("$['meta']").exists())
+                .andExpect(jsonPath("$['meta']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:NotExistingProductTitle")))
+                .andExpect(jsonPath("$['meta']['entity_type']", is("search_result_page")))
+                .andExpect(jsonPath("$['meta']['prev_page']").doesNotExist())
+                .andExpect(jsonPath("$['meta']['next_page']").doesNotExist())
+
+                .andExpect(jsonPath("$['meta']['part_of']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?filter=cf.search.title:NotExistingProductTitle")))
+                .andExpect(jsonPath("$['meta']['part_of']['entity_type']", is("search_result")))
+                .andExpect(jsonPath("$['meta']['part_of']['total_items']", is(0)))
+                .andExpect(jsonPath("$['meta']['part_of']['first_page']").exists())
+                .andExpect(jsonPath("$['meta']['part_of']['first_page']['local_identifier']",is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:NotExistingProductTitle")))
+                .andExpect(jsonPath("$['meta']['part_of']['first_page']['entity_type']",is("search_result_page")))
+                .andExpect(jsonPath("$['meta']['part_of']['last_page']").exists())
+                .andExpect(jsonPath("$['meta']['part_of']['last_page']['local_identifier']",is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:NotExistingProductTitle")))
+                .andExpect(jsonPath("$['meta']['part_of']['last_page']['entity_type']",is("search_result_page")))
+                .andExpect(jsonPath("$['meta']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/skg/products?page=1&page_size=10&filter=cf.search.title:NotExistingProductTitle")))
+
+                .andExpect(jsonPath("$['@graph']").isArray())
+                .andExpect(jsonPath("$['@graph']", hasSize(0)));
     }
 
     private ToolDto createTool() throws Exception {

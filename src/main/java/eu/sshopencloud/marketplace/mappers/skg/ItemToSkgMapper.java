@@ -15,6 +15,7 @@ import eu.sshopencloud.marketplace.model.skg.meta.PageInfo;
 import eu.sshopencloud.marketplace.model.skg.meta.PartOf;
 import eu.sshopencloud.marketplace.model.tools.Tool;
 import eu.sshopencloud.marketplace.model.vocabularies.Concept;
+import eu.sshopencloud.marketplace.services.skg.SkgFilters;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
@@ -67,10 +68,10 @@ public class ItemToSkgMapper {
         return doc;
     }
 
-    public JsonLdDocument toSkg(Page<Tool> tools) {
+    public JsonLdDocument toSkg(Page<Tool> tools, SkgFilters filters) {
         JsonLdDocument doc = new JsonLdDocument(skgConfiguration.getBaseUri());
 
-        mapMetaPart(tools, doc);
+        mapMetaPart(tools, filters, doc);
         mapGraph(tools, doc);
         return doc;
     }
@@ -129,38 +130,38 @@ public class ItemToSkgMapper {
         doc.addMetaPart(builder.build());
     }
 
-    private void mapMetaPart(Page<Tool> tools, JsonLdDocument doc) {
+    private void mapMetaPart(Page<Tool> tools, SkgFilters filters, JsonLdDocument doc) {
 
         Meta.MetaBuilder builder = Meta.builder();
 
         if (tools.getNumber() > 0) {
             builder.prevPage(PageInfo.builder()
                     .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                    .localIdentifier(localIdentifierBuilder.buildForPrevPage(tools, EntityType.PRODUCT)).build());
+                    .localIdentifier(localIdentifierBuilder.buildForPrevPage(tools, EntityType.PRODUCT, filters)).build());
         }
 
         if (tools.getNumber() + 1 < tools.getTotalPages()) {
             builder.nextPage(PageInfo.builder()
                     .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                    .localIdentifier(localIdentifierBuilder.buildForNextPage(tools, EntityType.PRODUCT)).build());
+                    .localIdentifier(localIdentifierBuilder.buildForNextPage(tools, EntityType.PRODUCT, filters)).build());
         }
 
-        builder.localIdentifier(localIdentifierBuilder.buildForCurrentPage(tools, EntityType.PRODUCT))
+        builder.localIdentifier(localIdentifierBuilder.buildForCurrentPage(tools, EntityType.PRODUCT, filters))
                 .entityType(EntityType.SEARCH_RESULT_PAGE.toString());
 
         builder.partOf(PartOf.builder()
                 .entityType(EntityType.SEARCH_RESULT.toString())
-                .localIdentifier(skgConfiguration.getApiBaseUri() + "/products")
+                .localIdentifier(localIdentifierBuilder.buildGlobal(EntityType.PRODUCT, filters))
                 .totalItems(tools.getTotalElements())
                 .firstPage(
                         PageInfo.builder()
                                 .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                                .localIdentifier(localIdentifierBuilder.buildForFirstPage(tools, EntityType.PRODUCT))
+                                .localIdentifier(localIdentifierBuilder.buildForFirstPage(tools, EntityType.PRODUCT, filters))
                                 .build())
                 .lastPage(
                         PageInfo.builder()
                                 .entityType(EntityType.SEARCH_RESULT_PAGE.toString())
-                                .localIdentifier(localIdentifierBuilder.buildForLastPage(tools, EntityType.PRODUCT))
+                                .localIdentifier(localIdentifierBuilder.buildForLastPage(tools, EntityType.PRODUCT, filters))
                                 .build())
                 .build());
 

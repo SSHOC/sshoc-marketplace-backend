@@ -4,6 +4,7 @@ import eu.sshopencloud.marketplace.conf.SkgConfiguration;
 import eu.sshopencloud.marketplace.dto.PaginatedResult;
 import eu.sshopencloud.marketplace.model.skg.EntityType;
 import eu.sshopencloud.marketplace.model.vocabularies.Concept;
+import eu.sshopencloud.marketplace.services.skg.SkgFilters;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +19,15 @@ public class LocalIdentifierBuilder {
 
     public String buildGlobal(EntityType entityType){
         return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType);
+    }
+
+    public String buildGlobal(EntityType entityType, SkgFilters filters){
+        if(filters.getFilters().isEmpty()){
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType);
+        }else{
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?" + filters;
+        }
+
     }
 
     public String buildForPrevPage(PaginatedResult paginatedResult, EntityType entityType){
@@ -49,23 +59,71 @@ public class LocalIdentifierBuilder {
     }
 
     public String buildForPrevPage(Page<?> paginatedResult, EntityType entityType){
-        return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber()) + "&page_size=" + paginatedResult.getSize();
+        return buildForPrevPage(paginatedResult, entityType, new SkgFilters());
+    }
+
+    public String buildForPrevPage(Page<?> paginatedResult, EntityType entityType, SkgFilters filters){
+        if(filters.getFilters().isEmpty()){
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber()) + "&page_size=" + paginatedResult.getSize();
+        }else{
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber()) + "&page_size=" + paginatedResult.getSize() + "&" + filters;
+        }
     }
 
     public String buildForCurrentPage(Page<?> paginatedResult, EntityType entityType){
-        return skgConfiguration.getApiBaseUri() + "/skg/"+objectType(entityType)+"?page=" + (paginatedResult.getNumber() + 1) + "&page_size=" + paginatedResult.getSize();
+        return buildForCurrentPage(paginatedResult, entityType, new SkgFilters());
+    }
+
+    public String buildForCurrentPage(Page<?> paginatedResult, EntityType entityType, SkgFilters filters){
+        if(filters.getFilters().isEmpty()){
+            return skgConfiguration.getApiBaseUri() + "/skg/"+objectType(entityType)+"?page=" + (paginatedResult.getNumber() + 1) + "&page_size=" + paginatedResult.getSize();
+        }else{
+            return skgConfiguration.getApiBaseUri() + "/skg/"+objectType(entityType)+"?page=" + (paginatedResult.getNumber() + 1) + "&page_size=" + paginatedResult.getSize() + "&" + filters;
+        }
     }
 
     public String buildForFirstPage(Page<?> paginatedResult, EntityType entityType){
-        return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + "1" + "&page_size=" + paginatedResult.getSize();
+        return buildForFirstPage(paginatedResult, entityType, new SkgFilters());
     }
 
-    public String buildForLastPage(Page<?> paginatedResult, EntityType entityType){
-        return skgConfiguration.getApiBaseUri() + "/skg/"+objectType(entityType)+"?page=" + paginatedResult.getTotalPages() + "&page_size=" + paginatedResult.getSize();
+    public String buildForFirstPage(Page<?> paginatedResult, EntityType entityType, SkgFilters filters){
+        if(filters.getFilters().isEmpty()){
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + "1" + "&page_size=" + paginatedResult.getSize();
+        }else{
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + "1" + "&page_size=" + paginatedResult.getSize() + "&" + filters;
+        }
+    }
+
+    public String buildForLastPage(Page<?> paginatedResult, EntityType entityType) {
+        return buildForLastPage(paginatedResult, entityType, new SkgFilters());
+    }
+
+    public String buildForLastPage(Page<?> paginatedResult, EntityType entityType, SkgFilters filters) {
+        if (paginatedResult.getNumberOfElements() == 0) {
+            if (filters.getFilters().isEmpty()) {
+                return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=1&page_size=" + paginatedResult.getSize();
+            } else {
+                return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=1&page_size=" + paginatedResult.getSize() + "&" + filters;
+            }
+        } else {
+            if (filters.getFilters().isEmpty()) {
+                return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + paginatedResult.getTotalPages() + "&page_size=" + paginatedResult.getSize();
+            } else {
+                return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + paginatedResult.getTotalPages() + "&page_size=" + paginatedResult.getSize() + "&" + filters;
+            }
+        }
     }
 
     public String buildForNextPage(Page<?> paginatedResult, EntityType entityType){
-        return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber() + 2) + "&page_size=" + paginatedResult.getSize();
+        return buildForPrevPage(paginatedResult, entityType, new SkgFilters());
+    }
+
+    public String buildForNextPage(Page<?> paginatedResult, EntityType entityType, SkgFilters filters){
+        if(filters.getFilters().isEmpty()){
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber() + 2) + "&page_size=" + paginatedResult.getSize();
+        }else{
+            return skgConfiguration.getApiBaseUri() + "/skg/" + objectType(entityType) + "?page=" + (paginatedResult.getNumber() + 2) + "&page_size=" + paginatedResult.getSize() + "&" + filters;
+        }
     }
 
     private String objectType(EntityType entityType){

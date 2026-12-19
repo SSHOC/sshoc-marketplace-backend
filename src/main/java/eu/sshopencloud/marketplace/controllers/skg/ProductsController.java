@@ -4,7 +4,7 @@ import eu.sshopencloud.marketplace.controllers.PageTooLargeException;
 import eu.sshopencloud.marketplace.dto.PageCoords;
 import eu.sshopencloud.marketplace.model.skg.JsonLdDocument;
 import eu.sshopencloud.marketplace.services.skg.ProductFiltersService;
-import eu.sshopencloud.marketplace.services.skg.SkgFilter;
+import eu.sshopencloud.marketplace.services.skg.SkgFilters;
 import eu.sshopencloud.marketplace.services.skg.SkgResearchProductService;
 import eu.sshopencloud.marketplace.validators.PageCoordsValidator;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,8 +13,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * Provides read-only access to the marketplace {@link eu.sshopencloud.marketplace.model.tools.Tool}s
@@ -43,8 +41,13 @@ public class ProductsController {
             @RequestParam(value = "page_size", required = false) Integer pageSize) throws PageTooLargeException {
         PageCoords pageData = pageCoordsValidator.validate(page, pageSize);
 
-        List<SkgFilter> filters = productFiltersService.parse(filter);
-        return ResponseEntity.ok(researchProductService.getResearchProducts(pageData, filters));
+        SkgFilters filters = productFiltersService.parse(filter);
+        JsonLdDocument researchProducts = researchProductService.getResearchProducts(pageData, filters);
+        if (researchProducts.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(researchProductService.getResearchProducts(pageData, filters));
+        } else {
+            return ResponseEntity.ok(researchProductService.getResearchProducts(pageData, filters));
+        }
     }
 
     @Operation(summary = "Get single tool or service by its persistentId in SKG format")

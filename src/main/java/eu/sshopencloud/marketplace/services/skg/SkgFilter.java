@@ -12,7 +12,7 @@ public record SkgFilter(String key, String value) {
     private static final String CONVENIENCE_PREFIX = "cf.";
 
     /** Keys supported by this implementation. Extend as you implement more of the spec. */
-    private static final Set<String> SUPPORTED_KEYS = Set.of(
+    public static final Set<String> SUPPORTED_KEYS = Set.of(
             "cf.search.title"
 //            "product_type",
 //            "identifiers.id",
@@ -28,7 +28,7 @@ public record SkgFilter(String key, String value) {
             throw new InvalidFilterException("Filter value must not be empty for key: " + key);
         }
         if (!SUPPORTED_KEYS.contains(key)) {
-            throw new InvalidFilterException("Unsupported filter: " + key);
+            throw new InvalidFilterException(key);
         }
     }
 
@@ -51,7 +51,7 @@ public record SkgFilter(String key, String value) {
         for (String part : raw.split(",")) {
             int idx = part.indexOf(':'); // first colon only: values may contain colons (DOIs, URLs)
             if (idx <= 0) {
-                throw new InvalidFilterException("Invalid filter, expected key:value but got: " + part);
+                throw new InvalidFilterFormatException("Invalid filter, expected key:value but got: " + part);
             }
             filters.add(new SkgFilter(part.substring(0, idx).trim(),
                     part.substring(idx + 1).trim()));
