@@ -169,6 +169,33 @@ class TopicsControllerITCase {
     }
 
     @Test
+    void shouldReturnSelectedTopic() throws Exception {
+
+        //when
+        mvc.perform(get("/skg/topics/https://marketplace-api.sshopencloud.eu/vocabularies/tadirah-activity/concepts/7")
+                        .contentType(MediaType.APPLICATION_JSON))
+                //then
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['@context']", hasSize(3)))
+                .andExpect(jsonPath("$['@context'][0]",
+                        is("https://w3id.org/skg-if/context/skg-if.json")))
+                .andExpect(jsonPath("$['@context'][1]",
+                        is("https://w3id.org/skg-if/context/1.0.0/skg-if-api.json")))
+                .andExpect(jsonPath("$['@context'][2]['@base']").exists())
+
+                .andExpect(jsonPath("$['meta']['local_identifier']", is("https://marketplace-api.sshopencloud.eu/vocabularies/tadirah-activity/concepts/7")))
+                .andExpect(jsonPath("$['meta']['entity_type']", is("single_entity")))
+                .andExpect(jsonPath("$['meta']['last_page']").doesNotExist())
+
+                .andExpect(jsonPath("$['@graph']", hasSize(1)))
+                .andExpect(jsonPath("$['@graph'][0]['local_identifier']", is("https://marketplace-api.sshopencloud.eu/vocabularies/tadirah-activity/concepts/7")))
+                .andExpect(jsonPath("$['@graph'][0]['entity_type']", is("topic")))
+                .andExpect(jsonPath("$['@graph'][0]['identifiers']", hasSize(1)))
+                .andExpect(jsonPath("$['@graph'][0]['identifiers'][0]['scheme']", is("url")))
+                .andExpect(jsonPath("$['@graph'][0]['identifiers'][0]['value']", is("https://sshoc.poolparty.biz/Vocabularies/tadirah-activities/7")));
+    }
+
+    @Test
     void shouldReturnErrorWhenPageSizeTooLarge() throws Exception {
 
         //when

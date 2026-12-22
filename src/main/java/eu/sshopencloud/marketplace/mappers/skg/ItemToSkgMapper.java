@@ -58,13 +58,15 @@ public class ItemToSkgMapper {
     public JsonLdDocument toSkg(Concept concept) {
         JsonLdDocument doc = new JsonLdDocument(skgConfiguration.getBaseUri());
 
-            doc.addEntity(
-                    Topic.builder()
-                            .entityType(EntityType.TOPIC.toString())
-                            .localIdentifier(localIdentifierBuilder.buildIdForTopic(concept))
-                            .identifiers(generateTopicIdentifiers(concept))
-                            .labels(generateTopicLabels(concept))
-                            .build());
+        mapMetaPartForTopic(concept, doc);
+
+        doc.addEntity(
+                Topic.builder()
+                        .entityType(EntityType.TOPIC.toString())
+                        .localIdentifier(localIdentifierBuilder.buildIdForTopic(concept))
+                        .identifiers(generateTopicIdentifiers(concept))
+                        .labels(generateTopicLabels(concept))
+                        .build());
         return doc;
     }
 
@@ -126,6 +128,16 @@ public class ItemToSkgMapper {
                                 .localIdentifier(localIdentifierBuilder.buildForLastPage(concepts, EntityType.TOPIC))
                                 .build())
                 .build());
+
+        doc.addMetaPart(builder.build());
+    }
+
+    private void mapMetaPartForTopic(Concept concept, JsonLdDocument doc) {
+
+        Meta.MetaBuilder builder = Meta.builder();
+
+        builder.localIdentifier(localIdentifierBuilder.buildIdForTopic(concept))
+                .entityType(EntityType.SINGLE_ENTITY.toString());
 
         doc.addMetaPart(builder.build());
     }
